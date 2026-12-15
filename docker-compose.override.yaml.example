@@ -1,5 +1,5 @@
 # ----------------------------------------------------------------------------
-# Ask Release Docker - opt-in hardening overlay (CORE services)
+# Digital.ai Agent Studio Docker - opt-in hardening overlay (CORE services)
 #
 # Activate by copying this file to docker-compose.override.yaml:
 #   cp docker-compose.override.yaml.example docker-compose.override.yaml
@@ -12,7 +12,7 @@
 #   - Sets CPU / memory / PID limits aligned to the small sizing tier
 #   - Restricts host-port bindings to loopback (127.0.0.1)
 #
-# This overlay only covers the CORE services (release-assistant,
+# This overlay only covers the CORE services (dai-agent-studio,
 # llm-service-api). Test-stack services (keycloak, nginx, postgres, release)
 # are local-lab infrastructure and are hardened through
 # test-lab/docker-compose.override.yaml.example instead.
@@ -35,14 +35,14 @@ x-hardening: &hardening
       max-file: "5"
 
 services:
-  release-assistant:
+  dai-agent-studio:
     <<: *hardening
     cpus: "2"
     mem_limit: 4g
     mem_reservation: 2g
     pids_limit: 256
     ports:
-      - "127.0.0.1:${ASSISTANT_PORT:-8090}:8090"
+      - "127.0.0.1:${AGENT_STUDIO_PORT:-8090}:8090"
 
   llm-service-api:
     <<: *hardening

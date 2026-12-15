@@ -1,5 +1,5 @@
 # ----------------------------------------------------------------------------
-# Ask Release Docker - opt-in hardening overlay (TEST services)
+# Digital.ai Agent Studio Docker - opt-in hardening overlay (TEST services)
 #
 # Activate by copying this file to test-lab/docker-compose.override.yaml:
 #   cp test-lab/docker-compose.override.yaml.example test-lab/docker-compose.override.yaml
@@ -47,7 +47,7 @@ services:
     mem_limit: 8g
     mem_reservation: 4g
     pids_limit: 256
-    # No ports: — postgres is internal-only on ask-release-data network.
+    # No ports: — postgres is internal-only on dai-agent-studio-data network.
     # For host-side DB access, use:
     #   docker compose exec postgres psql -U ${POSTGRES_ADMIN_USER:-postgres}
 

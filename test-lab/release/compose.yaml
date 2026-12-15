@@ -1,7 +1,7 @@
 services:
   release:
     image: ${RELEASE_IMAGE}
-    container_name: ask-release
+    container_name: dai-agent-studio
     restart: unless-stopped
     hostname: release
     profiles: ["with-release"]
@@ -24,7 +24,7 @@ services:
       HTTPS_PROXY: ${HTTPS_PROXY:-}
       HTTP_PROXY: ${HTTP_PROXY:-}
       NO_PROXY: ${NO_PROXY:-}
-      RELEASE_ASSISTANT_URL: ${RELEASE_ASSISTANT_PUBLIC_URL}
+      AGENT_STUDIO_URL: ${AGENT_STUDIO_PUBLIC_URL}
       RELEASE_OIDC_CLIENT_ID: ${RELEASE_OIDC_CLIENT_ID:-${OAUTH2_TOKEN_CLIENT_ID}}
       RELEASE_OIDC_CLIENT_SECRET: ${RELEASE_OIDC_CLIENT_SECRET:-${OAUTH2_TOKEN_CLIENT_SECRET}}
       RELEASE_OIDC_SCOPES: ${RELEASE_OIDC_SCOPES:-${OAUTH2_SCOPES:-openid}}
@@ -52,11 +52,11 @@ services:
       retries: 5
       start_period: 120s
     networks:
-      ask-release-net:
+      dai-agent-studio-net:
         aliases:
           - release
           - ${RELEASE_HOSTNAME:-release.example.digital.ai.local}
-      ask-release-data:
+      dai-agent-studio-data:
 
   xl-cli-apply-permissions:
     image: ${XL_CLI_IMAGE:-xebialabs/xl-client:26.3.0}
@@ -95,4 +95,4 @@ services:
     volumes:
       - ./logs:/logs:rw
     networks:
-      ask-release-net:
+      dai-agent-studio-net:

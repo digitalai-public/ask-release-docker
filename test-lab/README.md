@@ -1,4 +1,4 @@
-# Ask Release Docker - Test/lab deployment guide
+# Digital.ai Agent Studio Docker - Test/lab deployment guide
 
 > **Lab-only documentation.** This document covers every lab profile the
 > repository supports: `--profile with-keycloak`, `--profile with-release`,
@@ -10,7 +10,7 @@
 >
 > The split mirrors the compose-file split:
 >
-> - `docker-compose.yaml` (root)         - CORE services (release-assistant, llm-service)
+> - `docker-compose.yaml` (root)         - CORE services (dai-agent-studio, llm-service)
 > - `test-lab/docker-compose.yaml`           - TEST/lab services (keycloak, nginx, postgres, in-stack Release)
 >
 > All commands below assume you start from the repository root and pass
@@ -20,7 +20,7 @@
 ## 1) Overview
 
 The `test-lab/` directory ships the lab infrastructure that pairs with the
-CORE compose to give you a fully self-contained end-to-end Ask Release
+CORE compose to give you a fully self-contained end-to-end Digital.ai Agent Studio
 stack on a single host. Every lab service is opt-in: nothing in
 `test-lab/` starts until you add its `with-*` profile to a `docker compose`
 command.
@@ -30,7 +30,7 @@ command.
 | `with-postgres` | `postgres` | Local PostgreSQL for non-production / PoC runs. Drops the customer's managed-Postgres requirement. |
 | `with-release` | `release` | Local Digital.ai Release container. Drops the customer's existing-Release requirement. |
 | `with-keycloak` | `keycloak` | Local Keycloak IdP preloaded with the `xl-platform` realm. Drops the customer's enterprise-IdP requirement. |
-| `with-nginx` | `nginx` | Optional reverse proxy that terminates TLS in front of the public-facing services (Assistant, Release, Keycloak login). Drops the "place a corporate LB in front" requirement for local labs. |
+| `with-nginx` | `nginx` | Optional reverse proxy that terminates TLS in front of the public-facing services (Agent Studio, Release, Keycloak login). Drops the "place a corporate LB in front" requirement for local labs. |
 | `with-llm-service` | `llm-service-api`, `llm-service-dbinit` | Local LLM Service. Drops the customer's external-LLM-endpoint requirement. (`with-llm-service` lives in the CORE compose; it is included here because every lab recipe that needs an LLM endpoint uses it.) |
 
 Combining them:
@@ -75,7 +75,7 @@ see [QUICK-START.md](QUICK-START.md).
 
 The `with-keycloak` profile starts a local Keycloak container preloaded
 with a development realm (`test-lab/keycloak/data/xl-platform-realm.json`).
-Use this profile when you want to bring up an end-to-end Ask Release
+Use this profile when you want to bring up an end-to-end Digital.ai Agent Studio
 stack without depending on an external IdP. Requires the TEST compose
 file: `-f docker-compose.yaml -f test-lab/docker-compose.yaml`.
 
@@ -83,9 +83,9 @@ What the profile activates:
 
 | Service | Container name | Notes |
 |---|---|---|
-| `keycloak` | `ask-release-keycloak` | Local IdP, realm preloaded from `test-lab/keycloak/data/xl-platform-realm.json` |
+| `keycloak` | `dai-agent-studio-keycloak` | Local IdP, realm preloaded from `test-lab/keycloak/data/xl-platform-realm.json` |
 
-Other services (`release-assistant`, `llm-service-api`, `release`)
+Other services (`dai-agent-studio`, `llm-service-api`, `release`)
 automatically pick up the local Keycloak issuer when their OIDC env
 vars are pointed at `KEYCLOAK_LOCAL_ISSUER` - no separate `-local`
 service variants are needed.
@@ -93,11 +93,11 @@ service variants are needed.
 Required env override (in your layered `.env`):
 
 ```bash
-# Point Assistant, LLM service, and (optional) Release at the local Keycloak
+# Point Agent Studio, LLM service, and (optional) Release at the local Keycloak
 OIDC_ISSUER_URI=${KEYCLOAK_LOCAL_ISSUER}
 DAI_AUTH_ISSUER_PATTERN=${KEYCLOAK_LOCAL_ISSUER}
 # Release OIDC vars default to OIDC_ISSUER_URI when not overridden
-# When using the local LLM service, also point the Assistant at it:
+# When using the local LLM service, also point the Agent Studio at it:
 # AI_LLM_BASE_URL=http://llm-service-api:9000
 # AI_LLM_CHAT_MODEL=<model name returned by the local LLM service>
 # Validated model list: see SUPPORTED-MODELS.md
@@ -116,12 +116,12 @@ docker compose --project-directory . \
   -f docker-compose.yaml -f test-lab/docker-compose.yaml \
   --profile with-keycloak --profile with-llm-service up llm-service-dbinit
 
-# Start the core services; release-assistant picks up OIDC_ISSUER_URI +
+# Start the core services; dai-agent-studio picks up OIDC_ISSUER_URI +
 # AI_LLM_BASE_URL from the layered .env.
 docker compose --project-directory . \
   -f docker-compose.yaml -f test-lab/docker-compose.yaml \
   --profile with-keycloak --profile with-llm-service up -d \
-    llm-service-api release-assistant
+    llm-service-api dai-agent-studio
 ```
 
 Full local lab (Keycloak + Release + LLM + Postgres):
@@ -136,7 +136,7 @@ docker compose --project-directory . \
 docker compose --project-directory . \
   -f docker-compose.yaml -f test-lab/docker-compose.yaml \
   --profile with-keycloak --profile with-release --profile with-postgres --profile with-llm-service up -d \
-    llm-service-api release-assistant release xl-cli-apply-permissions
+    llm-service-api dai-agent-studio release xl-cli-apply-permissions
 ```
 
 First login suggestion: use `gandalf/gandalf`, `alice/alice`, or `bob/bob`.
@@ -163,9 +163,9 @@ Notes:
   clients, and roles for development. Override by editing
   `test-lab/keycloak/data/xl-platform-realm.json` or replacing the realm
   file.
-- `release-assistant` reads `OIDC_ISSUER_URI`, `AI_LLM_BASE_URL`, and
+- `dai-agent-studio` reads `OIDC_ISSUER_URI`, `AI_LLM_BASE_URL`, and
   `AI_LLM_CHAT_MODEL` from env (substituted via `${VAR:default}` in
-  `release-assistant/config/release-ai-assistant-config.yaml`).
+  `dai-agent-studio/config/release-ai-assistant-config.yaml`).
   Defaults target the Digital.ai SaaS LLM endpoint, so override those
   two vars in your `.env` whenever you want to hit a different endpoint
   (local LLM service, external gateway, etc.).
@@ -217,11 +217,11 @@ When the optional local Release container is started (requires
   official `xebialabs/xl-release` image environment variables (see
   [Environment variables](https://xebialabs.github.io/xl-docker-images/docs/manual/environment-variables)).
 
-Two blocks are required for Ask Release to work end-to-end:
+Two blocks are required for Digital.ai Agent Studio to work end-to-end:
 
 - `xl.features.ai.assistant-url` and `xl.features.ai.enabled=true` so
-  the Release UI exposes the Ask Release chat and routes to the
-  Assistant container.
+  the Release UI exposes the Digital.ai Agent Studio chat and routes to the
+  Agent Studio container.
 - `xl.security.auth.providers.oidc.*` so users authenticate against
   your IdP. The `scopes` list **must** include `dai-svc` so the issued
   user token carries the `dai-svc` audience the LLM service validates.
@@ -239,8 +239,8 @@ Env vars consumed by the template (defaults shipped via
 
 | Env var | Purpose |
 |---|---|
-| `RELEASE_ASSISTANT_PUBLIC_URL` | URL of the Ask Release Assistant (default: `https://release-assistant.example.digital.ai:8090`) |
-| `RELEASE_OIDC_REDIRECT_URI` | OIDC redirect URI used for both login and post-logout (default: `https://release-assistant.example.digital.ai:5516/oidc-login`) |
+| `AGENT_STUDIO_PUBLIC_URL` | URL of the Ask Digital.ai Agent Studio (default: `https://dai-agent-studio.example.digital.ai:8090`) |
+| `RELEASE_OIDC_REDIRECT_URI` | OIDC redirect URI used for both login and post-logout (default: `https://dai-agent-studio.example.digital.ai:5516/oidc-login`) |
 
 `RELEASE_OIDC_CLIENT_ID` and `RELEASE_OIDC_CLIENT_SECRET` default to
 `OAUTH2_TOKEN_CLIENT_ID` and `OAUTH2_TOKEN_CLIENT_SECRET` (same IdP
@@ -252,12 +252,12 @@ the `${VAR:-default}` chain in `test-lab/release/compose.yaml`
 (Keycloak-style: `${issuer}/protocol/openid-connect/{certs,token,auth,logout}`).
 `RELEASE_OIDC_POST_LOGOUT_REDIRECT_URI` defaults to
 `RELEASE_OIDC_REDIRECT_URI`. Override any of them only if the local
-Release uses a different IdP / client / layout than the Assistant.
+Release uses a different IdP / client / layout than the Agent Studio.
 
 Before starting the local Release profile
 (`docker compose -f docker-compose.yaml -f test-lab/docker-compose.yaml --profile with-release ...`):
 
-1. Set the `RELEASE_OIDC_*` and `RELEASE_ASSISTANT_PUBLIC_URL` vars in
+1. Set the `RELEASE_OIDC_*` and `AGENT_STUDIO_PUBLIC_URL` vars in
    your layered `.env` for your environment.
 2. Drop your `xl-release-license.lic` into `test-lab/release/conf/`
    (excluded by `test-lab/release/conf/.gitignore`).
@@ -273,7 +273,7 @@ vars in your layered `.env`. To restore a clean config after edits:
 ## 4) Optional reverse proxy (--profile with-nginx)
 
 The `with-nginx` profile adds an nginx container that terminates TLS and
-proxies the Ask Release services that have a public vhost (Assistant by
+proxies the Digital.ai Agent Studio services that have a public vhost (Agent Studio by
 default, plus optionally Release / Keycloak) over HTTPS on a single
 host port (default `:5443`). It is a thin, opinionated replacement for
 the "place a reverse proxy in front" pattern recommended for
@@ -283,7 +283,7 @@ What the profile activates:
 
 | Service | Container name | Notes |
 |---|---|---|
-| `nginx` | `ask-release-nginx` | Public ingress; vhost-routes to Assistant, LLM service, and (optionally) Release / Keycloak |
+| `nginx` | `dai-agent-studio-nginx` | Public ingress; vhost-routes to Agent Studio, LLM service, and (optionally) Release / Keycloak |
 
 Required setup before first start:
 
@@ -297,29 +297,29 @@ Required setup before first start:
    The cert MUST cover every vhost hostname the operator wants to serve.
    The default vhost list includes the `*.example.digital.ai.local`
    aliases baked into the per-service compose files, plus any public
-   FQDNs set via `ASSISTANT_HOSTNAME`, `RELEASE_HOSTNAME`,
+   FQDNs set via `AGENT_STUDIO_HOSTNAME`, `RELEASE_HOSTNAME`,
    `IDP_HOSTNAME` in `.env`.
 
    Quick self-signed example for local labs only:
 
     ```bash
-    SAN="DNS:release.example.digital.ai.local,DNS:release-assistant.example.digital.ai.local,DNS:identity.example.digital.ai.local"
+    SAN="DNS:release.example.digital.ai.local,DNS:dai-agent-studio.example.digital.ai.local,DNS:identity.example.digital.ai.local"
     openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
         -keyout test-lab/nginx/certs/tls.key -out test-lab/nginx/certs/tls.crt \
-        -subj "/CN=ask-release" \
+        -subj "/CN=dai-agent-studio" \
         -addext "subjectAltName=${SAN}"
     ```
 
    **Important (self-signed certs in local lab):** browsers do not trust
    self-signed certs by default. On first access, open the HTTPS URL for
-   each exposed vhost (Assistant, and Release/IdP if enabled) and accept
+   each exposed vhost (Agent Studio, and Release/IdP if enabled) and accept
    the certificate warning in the browser to proceed. Use this only for
    local test-lab environments.
 
 2. Optionally set the public FQDNs in `.env`:
 
    ```bash
-   ASSISTANT_HOSTNAME=release-assistant.example.digital.ai.local
+   AGENT_STUDIO_HOSTNAME=dai-agent-studio.example.digital.ai.local
    RELEASE_HOSTNAME=release.example.digital.ai.local # only with --profile with-release
    IDP_HOSTNAME=identity.example.digital.ai.local # only with --profile with-keycloak
    ```
@@ -337,12 +337,12 @@ Required setup before first start:
     docker compose --project-directory . \
       -f docker-compose.yaml -f test-lab/docker-compose.yaml \
       --profile with-llm-service --profile with-nginx up -d \
-        llm-service-api release-assistant nginx
+        llm-service-api dai-agent-studio nginx
 
     # Core-only (no local LLM) + nginx ingress
     docker compose --project-directory . \
       -f docker-compose.yaml -f test-lab/docker-compose.yaml \
-      --profile with-nginx up -d release-assistant nginx
+      --profile with-nginx up -d dai-agent-studio nginx
 
     # Full local lab (Keycloak + Release + LLM) + nginx ingress
     docker compose --project-directory . \
@@ -358,7 +358,7 @@ Required setup before first start:
        -f docker-compose.yaml -f test-lab/docker-compose.yaml \
        --profile with-keycloak --profile with-release --profile with-postgres \
        --profile with-llm-service --profile with-nginx up -d \
-       llm-service-api release-assistant release nginx
+       llm-service-api dai-agent-studio release nginx
      ```
 
 First login suggestion when local Keycloak is active: `gandalf/gandalf`, `alice/alice`, or `bob/bob` (see §2.1).
@@ -367,14 +367,14 @@ First login suggestion when local Keycloak is active: `gandalf/gandalf`, `alice/
 
    ```bash
    # End-to-end through nginx (replace <hostname> with the cert SAN or one of the *_HOSTNAME values)
-   # The Assistant is the only core service fronted by a public nginx vhost by default.
-   curl -kfsS "https://<assistant-hostname>/actuator/health/liveness"
+   # The Agent Studio is the only core service fronted by a public nginx vhost by default.
+   curl -kfsS "https://<agent-studio-hostname>/actuator/health/liveness"
    # Add the Release / Keycloak vhost curls here when their profiles are active
    # and the matching vhost SANs are on the cert.
    ```
 
 When the profile is active, `RELEASE_PUBLIC_URL` (and
-`RELEASE_ASSISTANT_PUBLIC_URL` when the local Release is in use) must
+`AGENT_STUDIO_PUBLIC_URL` when the local Release is in use) must
 point at the nginx-fronted FQDN (e.g.
 `RELEASE_PUBLIC_URL=https://release.example.com`). The default local-lab
 FQDNs (`https://release.example.digital.ai.local:5516`, etc.) keep
@@ -384,7 +384,7 @@ present on the cert.
 ## 5) Reverse proxy / HTTPS ingress (production-grade nginx)
 
 The `with-nginx` profile adds an nginx container that terminates TLS in
-front of every Ask Release service. It is a turnkey alternative to
+front of every Digital.ai Agent Studio service. It is a turnkey alternative to
 placing an external load balancer or proxy in front of the stack.
 Lives under `test-lab/nginx/`; requires `-f test-lab/docker-compose.yaml`.
 
@@ -393,13 +393,13 @@ Lives under `test-lab/nginx/`; requires `-f test-lab/docker-compose.yaml`.
 ```mermaid
 flowchart LR
     Internet[internet] -->|HTTPS 5443| Nginx[nginx]
-    Nginx -->|HTTP 8090| Assistant[release-assistant]
+    Nginx -->|HTTP 8090| Agent Studio[dai-agent-studio]
     Nginx -->|HTTP 5516| Release[release]
     Nginx -->|HTTP 8080| Keycloak[keycloak]
 ```
 
 The Release MCP and local LLM service have no public vhost: they are
-reached only by the Assistant over the internal `ask-release-net`
+reached only by the Agent Studio over the internal `dai-agent-studio-net`
 bridge, so the nginx proxy does not need to route to them. (The MCP
 endpoint is embedded inside Digital.ai Release at
 `${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}`; the
@@ -415,7 +415,7 @@ nginx proxy fronts the Release UI vhost only.)
 docker compose --project-directory . \
   -f docker-compose.yaml -f test-lab/docker-compose.yaml \
   --profile with-llm-service --profile with-nginx up -d \
-    llm-service-api release-assistant nginx
+    llm-service-api dai-agent-studio nginx
 
 # 3. Verify
 docker compose --project-directory . \
@@ -430,7 +430,7 @@ docker compose --project-directory . \
 | TLS termination point | each service exposes its own (no TLS by default) | nginx on `:5443`; backends stay HTTP on the internal bridge |
 | Public port | one per service (8090, 8000, 9000, ...) | single HTTPS port (`5443`) fronting all vhosts |
 | `HSTS`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` | not set by default | set on every HTTPS vhost |
-| WebSocket / SSE | depends on each service's own listener | nginx forwards `Upgrade`/`Connection` (Assistant Vaadin push, Release UI WS) |
+| WebSocket / SSE | depends on each service's own listener | nginx forwards `Upgrade`/`Connection` (Agent Studio Vaadin push, Release UI WS) |
 | Upstream re-resolution | n/a | enabled (Docker DNS via `resolver 127.0.0.11` + `resolve` flag) so container restarts do not stale-pin IPs |
 | `OCSP stapling` | n/a | enabled (cert chain is required; see Cert format below) |
 
@@ -438,7 +438,7 @@ docker compose --project-directory . \
 
 | Public hostname (vhost) | Backend service | Backend port | Activated by |
 |---|---|---:|---|
-| `release-assistant.example.digital.ai.local` (+ `ASSISTANT_HOSTNAME` if set) | `release-assistant` | 8090 | always |
+| `dai-agent-studio.example.digital.ai.local` (+ `AGENT_STUDIO_HOSTNAME` if set) | `dai-agent-studio` | 8090 | always |
 | `release.example.digital.ai.local` (+ `RELEASE_HOSTNAME` if set) | `release` | 5516 | `--profile with-release` |
 | `identity.example.digital.ai.local` (+ `IDP_HOSTNAME` if set) | `keycloak` | 8080 | `--profile with-keycloak` |
 
@@ -459,18 +459,18 @@ test-lab/nginx/certs/tls.key    # matching private key, PEM
 
 | Source | Destination | Port | Protocol | Required for |
 |---|---|---:|---|---|
-| User browser | nginx | 5443 | HTTPS | Release UI / API traffic (Assistant, Release, Keycloak login) |
-| nginx | release-assistant | 8090 | HTTP | Assistant vhost proxy |
+| User browser | nginx | 5443 | HTTPS | Release UI / API traffic (Agent Studio, Release, Keycloak login) |
+| nginx | dai-agent-studio | 8090 | HTTP | Agent Studio vhost proxy |
 | nginx | release | 5516 | HTTP | Release vhost proxy (with `--profile with-release`) |
 | nginx | keycloak | 8080 | HTTP | Keycloak vhost proxy (with `--profile with-keycloak`) |
 
-These flows stay on the internal `ask-release-net` bridge and do not
+These flows stay on the internal `dai-agent-studio-net` bridge and do not
 need additional firewall rules. The host-level publish is the single
 `:5443` on the nginx container. The LLM service is reached by
-the Assistant over the internal bridge, not via the public nginx
+the Agent Studio over the internal bridge, not via the public nginx
 vhosts. (The embedded MCP endpoint lives on the Release image at
 `${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}` and is
-reached by the Assistant over the same internal bridge.)
+reached by the Agent Studio over the same internal bridge.)
 
 **Production recommendations when using `with-nginx`:**
 
@@ -484,9 +484,9 @@ reached by the Assistant over the same internal bridge.)
 3. Issue a real cert from your internal CA or a public CA. Pin the
    cert to the configured vhost SANs; do not use the self-signed sample
    cert in production.
-4. Set `RELEASE_PUBLIC_URL`, `RELEASE_ASSISTANT_PUBLIC_URL` (when the
+4. Set `RELEASE_PUBLIC_URL`, `AGENT_STUDIO_PUBLIC_URL` (when the
    local Release is in use), and the local Keycloak FQDN to the
-   nginx-fronted public URL (port 5443, https) so the Assistant, the
+   nginx-fronted public URL (port 5443, https) so the Agent Studio, the
    embedded MCP endpoint (on the Release base URL), the Release UI, and
    the IdP see consistent issuer/audience values.
 5. Front the nginx container with a corporate load balancer or WAF
@@ -500,10 +500,10 @@ reached by the Assistant over the same internal bridge.)
 openssl s_client -connect <host>:5443 </dev/null | openssl x509 -noout -subject -issuer
 
 # Each public vhost through nginx
-# (only the Assistant has a public vhost by default; add Release / Keycloak
+# (only the Agent Studio has a public vhost by default; add Release / Keycloak
 #  vhost curls when their profiles are active and the matching SANs are on
 #  the cert)
-curl -kfsS "https://<assistant-hostname>/actuator/health/liveness"
+curl -kfsS "https://<agent-studio-hostname>/actuator/health/liveness"
 
 # Logs
 docker compose -f docker-compose.yaml -f test-lab/docker-compose.yaml logs -f nginx
@@ -518,7 +518,7 @@ tail -f test-lab/nginx/logs/access.log test-lab/nginx/logs/error.log
 | nginx exits with `BIO_new_file() failed` | key/cert path mismatch or perms | verify `test-lab/nginx/certs/tls.crt` matches the `server_name` and is readable by the `nginx` user (uid 101) |
 | 502 Bad Gateway for a vhost | backend service not started or wrong alias | `docker compose ps`, `docker compose logs <backend>` |
 | Cert subject mismatch warnings | operator served a cert without the requested SAN | reissue cert with all vhost SANs, or set the matching `*_HOSTNAME` env var to one of the cert's SANs |
-| Streaming chat cuts off mid-response | `proxy_buffering on` (the default) buffers SSE; assistant vhost already sets it to `off` | confirm `test-lab/nginx/conf.d/01-assistant.conf` is present and not overridden |
+| Streaming chat cuts off mid-response | `proxy_buffering on` (the default) buffers SSE; agent-studio vhost already sets it to `off` | confirm `test-lab/nginx/conf.d/01-agent-studio.conf` is present and not overridden |
 
 ## 6) Test hardening overlay
 
@@ -580,49 +580,49 @@ docker compose ps
 
 ### Tail logs
 
-Follow logs for the Assistant (default core mode):
+Follow logs for the Agent Studio (default core mode):
 
 ```bash
-docker compose logs -f release-assistant
+docker compose logs -f dai-agent-studio
 ```
 
 Follow logs for the default stack (also includes local LLM service):
 
 ```bash
-docker compose logs -f llm-service-api release-assistant
+docker compose logs -f llm-service-api dai-agent-studio
 ```
 
 Follow logs for the full local stack (also includes optional local
 Release):
 
 ```bash
-docker compose logs -f llm-service-api release-assistant release
+docker compose logs -f llm-service-api dai-agent-studio release
 ```
 
 ### Restart services
 
-Restart the Assistant (default core mode):
+Restart the Agent Studio (default core mode):
 
 ```bash
-docker compose restart release-assistant
+docker compose restart dai-agent-studio
 ```
 
-Restart the default stack (LLM service + Assistant):
+Restart the default stack (LLM service + Agent Studio):
 
 ```bash
-docker compose restart llm-service-api release-assistant
+docker compose restart llm-service-api dai-agent-studio
 ```
 
 Restart the full local stack (also includes optional local Release):
 
 ```bash
-docker compose restart llm-service-api release-assistant release
+docker compose restart llm-service-api dai-agent-studio release
 ```
 
 ### Pull images
 
 ```bash
-docker compose pull llm-service-api release-assistant llm-service-dbinit postgres release
+docker compose pull llm-service-api dai-agent-studio llm-service-dbinit postgres release
 ```
 
 ### Run LLM service DB init (one-shot)
@@ -639,23 +639,23 @@ docker compose down --remove-orphans
 
 ### Health checks
 
-Default stack health (Assistant + local LLM service):
+Default stack health (Agent Studio + local LLM service):
 
 ```bash
-curl -fsS "http://localhost:${ASSISTANT_PORT:-8090}/actuator/health/liveness" && echo " - assistant ok"
+curl -fsS "http://localhost:${AGENT_STUDIO_PORT:-8090}/actuator/health/liveness" && echo " - agent-studio ok"
 curl -fsS "http://localhost:${LLM_SERVICE_PORT:-9000}/llm/utility/ping" && echo " - llm-service ok"
 ```
 
 Core services health (no local LLM service):
 
 ```bash
-curl -fsS "http://localhost:${ASSISTANT_PORT:-8090}/actuator/health/liveness" && echo " - assistant ok"
+curl -fsS "http://localhost:${AGENT_STUDIO_PORT:-8090}/actuator/health/liveness" && echo " - agent-studio ok"
 ```
 
 Full local stack health (also includes optional local Release):
 
 ```bash
-curl -fsS "http://localhost:${ASSISTANT_PORT:-8090}/actuator/health/liveness" && echo " - assistant ok"
+curl -fsS "http://localhost:${AGENT_STUDIO_PORT:-8090}/actuator/health/liveness" && echo " - agent-studio ok"
 curl -fsS "http://localhost:${LLM_SERVICE_PORT:-9000}/llm/utility/ping" && echo " - llm-service ok"
 curl -fsS "http://localhost:${RELEASE_HTTP_PORT:-5516}/s/actuator/health/liveness" && echo " - release ok"
 ```
@@ -706,20 +706,20 @@ trust stores.
 `/etc/hosts` (or `C:\Windows\System32\drivers\etc\hosts` on Windows):
 ```
 127.0.0.1       release.example.digital.ai.local
-127.0.0.1       release-assistant.example.digital.ai.local
+127.0.0.1       dai-agent-studio.example.digital.ai.local
 ```
 
 `.env` (customised from `.env.base`):
 ```bash
-RELEASE_ASSISTANT_IMAGE=xebialabs/dai-release-assistant:26.3.0
+AGENT_STUDIO_IMAGE=xebialabsunsupported/dai-release-assistant:27.1.0-alpha.7
 LLM_SERVICE_API_IMAGE=xebialabs/llm-service-api:0.0.1.302
 LLM_SERVICE_DBINIT_IMAGE=xebialabs/llm-service-dbinit:0.0.1.302
-RELEASE_IMAGE=xebialabs/xl-release:26.3.1-1001.924-jdk25-slim
+RELEASE_IMAGE=xebialabsunsupported/xl-release:27.1.0-beta.1215
 KEYCLOAK_IMAGE=quay.io/keycloak/keycloak:26.7
 POSTGRES_IMAGE=postgres:18.4-alpine
 NGINX_IMAGE=nginx:1.31-alpine
 
-ASSISTANT_PORT=8090
+AGENT_STUDIO_PORT=8090
 LLM_SERVICE_PORT=9000
 RELEASE_HTTP_PORT=5516
 KEYCLOAK_HTTP_PORT=25080
@@ -727,12 +727,12 @@ KEYCLOAK_MGMT_PORT=25090
 POSTGRES_PORT=5432
 
 POSTGRES_HOSTNAME=postgres
-ASSISTANT_HOSTNAME=release-assistant.example.digital.ai.local
+AGENT_STUDIO_HOSTNAME=dai-agent-studio.example.digital.ai.local
 RELEASE_HOSTNAME=release.example.digital.ai.local
 IDP_HOSTNAME=replace-me
 
 RELEASE_PUBLIC_URL=http://${RELEASE_HOSTNAME}:${RELEASE_HTTP_PORT}
-RELEASE_ASSISTANT_PUBLIC_URL=http://${ASSISTANT_HOSTNAME}:${ASSISTANT_PORT}
+AGENT_STUDIO_PUBLIC_URL=http://${AGENT_STUDIO_HOSTNAME}:${AGENT_STUDIO_PORT}
 
 OAUTH2_TOKEN_CLIENT_ID=replace-me
 OAUTH2_TOKEN_CLIENT_SECRET=replace-me
@@ -746,10 +746,10 @@ docker compose \
   --project-directory . \
   -f docker-compose.yaml -f test-lab/docker-compose.yaml \
   --profile with-postgres --profile with-release \
-  up -d postgres release release-assistant xl-cli-apply-permissions
+  up -d postgres release dai-agent-studio xl-cli-apply-permissions
 ```
 
-If your IdP / Release / Assistant are signed by an internal CA, also
+If your IdP / Release / Agent Studio are signed by an internal CA, also
 add `-f docker-compose.with-internal-ca.yaml` to every `docker compose`
 command in this recipe (and run
 `./install-internal-ca.sh <corp-ca-bundle.pem>` first to populate
@@ -774,7 +774,7 @@ docker compose \
   --profile with-postgres --profile with-release \
   down --remove-orphans
 # remove db data
-docker volume rm ask-release-postgres-data
+docker volume rm dai-agent-studio-postgres-data
 # clean generated files except .env
 git clean -fdx -e .env
 ```
@@ -784,20 +784,20 @@ git clean -fdx -e .env
 `/etc/hosts`:
 ```
 127.0.0.1       release.example.digital.ai.nginx
-127.0.0.1       release-assistant.example.digital.ai.nginx
+127.0.0.1       dai-agent-studio.example.digital.ai.nginx
 ```
 
 `.env`:
 ```bash
-RELEASE_ASSISTANT_IMAGE=xebialabs/dai-release-assistant:26.3.0
+AGENT_STUDIO_IMAGE=xebialabsunsupported/dai-release-assistant:27.1.0-alpha.7
 LLM_SERVICE_API_IMAGE=xebialabs/llm-service-api:0.0.1.302
 LLM_SERVICE_DBINIT_IMAGE=xebialabs/llm-service-dbinit:0.0.1.302
-RELEASE_IMAGE=xebialabs/xl-release:26.3.1-1001.924-jdk25-slim
+RELEASE_IMAGE=xebialabsunsupported/xl-release:27.1.0-beta.1215
 KEYCLOAK_IMAGE=quay.io/keycloak/keycloak:26.7
 POSTGRES_IMAGE=postgres:18.4-alpine
 NGINX_IMAGE=nginx:1.31-alpine
 
-ASSISTANT_PORT=8090
+AGENT_STUDIO_PORT=8090
 LLM_SERVICE_PORT=9000
 RELEASE_HTTP_PORT=5516
 KEYCLOAK_HTTP_PORT=25080
@@ -806,15 +806,15 @@ POSTGRES_PORT=5432
 NGINX_HTTPS_PORT=5443
 
 POSTGRES_HOSTNAME=postgres
-ASSISTANT_HOSTNAME=release-assistant.example.digital.ai.local
+AGENT_STUDIO_HOSTNAME=dai-agent-studio.example.digital.ai.local
 RELEASE_HOSTNAME=release.example.digital.ai.local
 IDP_HOSTNAME=replace-me
 
 NGINX_RELEASE_HOSTNAME=release.example.digital.ai.nginx
-NGINX_ASSISTANT_HOSTNAME=release-assistant.example.digital.ai.nginx
+NGINX_AGENT_STUDIO_HOSTNAME=dai-agent-studio.example.digital.ai.nginx
 
 RELEASE_PUBLIC_URL=https://${NGINX_RELEASE_HOSTNAME}:${NGINX_HTTPS_PORT}
-RELEASE_ASSISTANT_PUBLIC_URL=https://${NGINX_ASSISTANT_HOSTNAME}:${NGINX_HTTPS_PORT}
+AGENT_STUDIO_PUBLIC_URL=https://${NGINX_AGENT_STUDIO_HOSTNAME}:${NGINX_HTTPS_PORT}
 
 OAUTH2_TOKEN_CLIENT_ID=replace-me
 OAUTH2_TOKEN_CLIENT_SECRET=replace-me
@@ -824,10 +824,10 @@ OIDC_ISSUER_URI=https://${IDP_HOSTNAME}/auth/realms/onboarding
 
 Self-signed certs for local labs only:
 ```bash
-SAN="DNS:release.example.digital.ai.nginx,DNS:release-assistant.example.digital.ai.nginx,DNS:identity.example.digital.ai.nginx"
+SAN="DNS:release.example.digital.ai.nginx,DNS:dai-agent-studio.example.digital.ai.nginx,DNS:identity.example.digital.ai.nginx"
 openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
     -keyout test-lab/nginx/certs/tls.key -out test-lab/nginx/certs/tls.crt \
-    -subj "/CN=ask-release" \
+    -subj "/CN=dai-agent-studio" \
     -addext "subjectAltName=${SAN}"
 ```
 
@@ -837,10 +837,10 @@ docker compose \
   --project-directory . \
   -f docker-compose.yaml -f test-lab/docker-compose.yaml \
   --profile with-postgres --profile with-nginx --profile with-release \
-  up -d postgres nginx release release-assistant xl-cli-apply-permissions
+  up -d postgres nginx release dai-agent-studio xl-cli-apply-permissions
 ```
 
-If your IdP / Release / Assistant are signed by an internal CA, also
+If your IdP / Release / Agent Studio are signed by an internal CA, also
 add `-f docker-compose.with-internal-ca.yaml` to every `docker compose`
 command in this recipe (and run
 `./install-internal-ca.sh <corp-ca-bundle.pem>` first to populate
@@ -855,7 +855,7 @@ docker compose \
   ps
 ```
 
-Before opening Release in a browser, open `https://release-assistant.example.digital.ai.nginx:5443/actuator/health` and accept the self-signed certificate warning.
+Before opening Release in a browser, open `https://dai-agent-studio.example.digital.ai.nginx:5443/actuator/health` and accept the self-signed certificate warning.
 
 Open `https://release.example.digital.ai.nginx:5443/`
 
@@ -869,7 +869,7 @@ docker compose \
   --profile with-postgres --profile with-nginx --profile with-release \
   down --remove-orphans
 # remove db data
-docker volume rm ask-release-postgres-data
+docker volume rm dai-agent-studio-postgres-data
 # clean generated files except .env
 git clean -fdx -e .env
 ```
@@ -879,20 +879,20 @@ git clean -fdx -e .env
 `/etc/hosts`:
 ```
 127.0.0.1       release.example.digital.ai.nginx
-127.0.0.1       release-assistant.example.digital.ai.nginx
+127.0.0.1       dai-agent-studio.example.digital.ai.nginx
 ```
 
 `.env`:
 ```bash
-RELEASE_ASSISTANT_IMAGE=xebialabs/dai-release-assistant:26.3.0
+AGENT_STUDIO_IMAGE=xebialabsunsupported/dai-release-assistant:27.1.0-alpha.7
 LLM_SERVICE_API_IMAGE=xebialabs/llm-service-api:0.0.1.302
 LLM_SERVICE_DBINIT_IMAGE=xebialabs/llm-service-dbinit:0.0.1.302
-RELEASE_IMAGE=xebialabs/xl-release:26.3.1-1001.924-jdk25-slim
+RELEASE_IMAGE=xebialabsunsupported/xl-release:27.1.0-beta.1215
 KEYCLOAK_IMAGE=quay.io/keycloak/keycloak:26.7
 POSTGRES_IMAGE=postgres:18.4-alpine
 NGINX_IMAGE=nginx:1.31-alpine
 
-ASSISTANT_PORT=8090
+AGENT_STUDIO_PORT=8090
 LLM_SERVICE_PORT=9000
 RELEASE_HTTP_PORT=5516
 KEYCLOAK_HTTP_PORT=25080
@@ -901,15 +901,15 @@ POSTGRES_PORT=5432
 NGINX_HTTPS_PORT=5443
 
 POSTGRES_HOSTNAME=postgres
-ASSISTANT_HOSTNAME=release-assistant.example.digital.ai.local
+AGENT_STUDIO_HOSTNAME=dai-agent-studio.example.digital.ai.local
 RELEASE_HOSTNAME=release.example.digital.ai.local
 IDP_HOSTNAME=identity.staging.digital.ai
 
 NGINX_RELEASE_HOSTNAME=release.example.digital.ai.nginx
-NGINX_ASSISTANT_HOSTNAME=release-assistant.example.digital.ai.nginx
+NGINX_AGENT_STUDIO_HOSTNAME=dai-agent-studio.example.digital.ai.nginx
 
 RELEASE_PUBLIC_URL=https://${NGINX_RELEASE_HOSTNAME}:${NGINX_HTTPS_PORT}
-RELEASE_ASSISTANT_PUBLIC_URL=https://${NGINX_ASSISTANT_HOSTNAME}:${NGINX_HTTPS_PORT}
+AGENT_STUDIO_PUBLIC_URL=https://${NGINX_AGENT_STUDIO_HOSTNAME}:${NGINX_HTTPS_PORT}
 
 OAUTH2_TOKEN_CLIENT_ID=replace-me
 OAUTH2_TOKEN_CLIENT_SECRET=replace-me
@@ -926,10 +926,10 @@ LLM_SERVICE_DEFAULT_PROVIDER_CONFIG=e...
 
 Self-signed certs:
 ```bash
-SAN="DNS:release.example.digital.ai.nginx,DNS:release-assistant.example.digital.ai.nginx,DNS:identity.example.digital.ai.nginx"
+SAN="DNS:release.example.digital.ai.nginx,DNS:dai-agent-studio.example.digital.ai.nginx,DNS:identity.example.digital.ai.nginx"
 openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
     -keyout test-lab/nginx/certs/tls.key -out test-lab/nginx/certs/tls.crt \
-    -subj "/CN=ask-release" \
+    -subj "/CN=dai-agent-studio" \
     -addext "subjectAltName=${SAN}"
 ```
 
@@ -939,10 +939,10 @@ docker compose \
   --project-directory . \
   -f docker-compose.yaml -f test-lab/docker-compose.yaml \
   --profile with-postgres --profile with-llm-service --profile with-nginx --profile with-release \
-  up -d postgres llm-service-api nginx release release-assistant xl-cli-apply-permissions
+  up -d postgres llm-service-api nginx release dai-agent-studio xl-cli-apply-permissions
 ```
 
-If your IdP / Release / Assistant / LLM backend are signed by an
+If your IdP / Release / Agent Studio / LLM backend are signed by an
 internal CA, also add `-f docker-compose.with-internal-ca.yaml` to
 every `docker compose` command in this recipe (and run
 `./install-internal-ca.sh <corp-ca-bundle.pem>` first to populate
@@ -957,7 +957,7 @@ docker compose \
   ps
 ```
 
-Before opening Release in a browser, open `https://release-assistant.example.digital.ai.nginx:5443/actuator/health` and accept the self-signed certificate warning.
+Before opening Release in a browser, open `https://dai-agent-studio.example.digital.ai.nginx:5443/actuator/health` and accept the self-signed certificate warning.
 
 Open `https://release.example.digital.ai.nginx:5443/`
 
@@ -969,7 +969,7 @@ docker compose \
   --profile with-postgres --profile with-llm-service --profile with-nginx --profile with-release \
   down --remove-orphans
 # remove db data
-docker volume rm ask-release-postgres-data
+docker volume rm dai-agent-studio-postgres-data
 # clean generated files except .env
 git clean -fdx -e .env
 ```
@@ -979,21 +979,21 @@ git clean -fdx -e .env
 `/etc/hosts`:
 ```
 127.0.0.1       release.example.digital.ai.nginx
-127.0.0.1       release-assistant.example.digital.ai.nginx
+127.0.0.1       dai-agent-studio.example.digital.ai.nginx
 127.0.0.1       identity.example.digital.ai.nginx
 ```
 
 `.env`:
 ```bash
-RELEASE_ASSISTANT_IMAGE=xebialabs/dai-release-assistant:26.3.0
+AGENT_STUDIO_IMAGE=xebialabsunsupported/dai-release-assistant:27.1.0-alpha.7
 LLM_SERVICE_API_IMAGE=xebialabs/llm-service-api:0.0.1.302
 LLM_SERVICE_DBINIT_IMAGE=xebialabs/llm-service-dbinit:0.0.1.302
-RELEASE_IMAGE=xebialabs/xl-release:26.3.1-1001.924-jdk25-slim
+RELEASE_IMAGE=xebialabsunsupported/xl-release:27.1.0-beta.1215
 KEYCLOAK_IMAGE=quay.io/keycloak/keycloak:26.7
 POSTGRES_IMAGE=postgres:18.4-alpine
 NGINX_IMAGE=nginx:1.31-alpine
 
-ASSISTANT_PORT=8090
+AGENT_STUDIO_PORT=8090
 LLM_SERVICE_PORT=9000
 RELEASE_HTTP_PORT=5516
 KEYCLOAK_HTTP_PORT=25080
@@ -1002,16 +1002,16 @@ POSTGRES_PORT=5432
 NGINX_HTTPS_PORT=5443
 
 POSTGRES_HOSTNAME=postgres
-ASSISTANT_HOSTNAME=release-assistant.example.digital.ai.local
+AGENT_STUDIO_HOSTNAME=dai-agent-studio.example.digital.ai.local
 RELEASE_HOSTNAME=release.example.digital.ai.local
 IDP_HOSTNAME=identity.example.digital.ai.local
 
 NGINX_RELEASE_HOSTNAME=release.example.digital.ai.nginx
-NGINX_ASSISTANT_HOSTNAME=release-assistant.example.digital.ai.nginx
+NGINX_AGENT_STUDIO_HOSTNAME=dai-agent-studio.example.digital.ai.nginx
 NGINX_IDP_HOSTNAME=identity.example.digital.ai.nginx
 
 RELEASE_PUBLIC_URL=https://${NGINX_RELEASE_HOSTNAME}:${NGINX_HTTPS_PORT}
-RELEASE_ASSISTANT_PUBLIC_URL=https://${NGINX_ASSISTANT_HOSTNAME}:${NGINX_HTTPS_PORT}
+AGENT_STUDIO_PUBLIC_URL=https://${NGINX_AGENT_STUDIO_HOSTNAME}:${NGINX_HTTPS_PORT}
 
 OAUTH2_SCOPES="openid"
 OAUTH2_TOKEN_CLIENT_ID=xl-release
@@ -1035,10 +1035,10 @@ Note: `OAUTH2_SCOPES="openid"` is intentional for this local Keycloak lab recipe
 
 Self-signed certs:
 ```bash
-SAN="DNS:release.example.digital.ai.nginx,DNS:release-assistant.example.digital.ai.nginx,DNS:identity.example.digital.ai.nginx"
+SAN="DNS:release.example.digital.ai.nginx,DNS:dai-agent-studio.example.digital.ai.nginx,DNS:identity.example.digital.ai.nginx"
 openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
     -keyout test-lab/nginx/certs/tls.key -out test-lab/nginx/certs/tls.crt \
-    -subj "/CN=ask-release" \
+    -subj "/CN=dai-agent-studio" \
     -addext "subjectAltName=${SAN}"
 ```
 
@@ -1058,7 +1058,7 @@ docker compose \
   -f test-lab/docker-compose.yaml \
   -f test-lab/docker-compose.with-internal-ca.yaml \
   --profile with-postgres --profile with-llm-service --profile with-keycloak --profile with-nginx --profile with-release \
-  up -d postgres llm-service-api keycloak nginx release release-assistant xl-cli-apply-permissions
+  up -d postgres llm-service-api keycloak nginx release dai-agent-studio xl-cli-apply-permissions
 ```
 
 Check:
@@ -1073,7 +1073,7 @@ docker compose \
   ps
 ```
 
-Before opening Release in a browser, open `https://release-assistant.example.digital.ai.nginx:5443/actuator/health` and accept the self-signed certificate warning.
+Before opening Release in a browser, open `https://dai-agent-studio.example.digital.ai.nginx:5443/actuator/health` and accept the self-signed certificate warning.
 
 Open `https://release.example.digital.ai.nginx:5443/`
 
@@ -1088,7 +1088,7 @@ docker compose \
   --profile with-postgres --profile with-llm-service --profile with-keycloak --profile with-nginx --profile with-release \
   down --remove-orphans
 # remove db data
-docker volume rm ask-release-postgres-data
+docker volume rm dai-agent-studio-postgres-data
 # clean generated files except .env
 git clean -fdx -e .env
 ```
@@ -1105,8 +1105,8 @@ First login suggestion: use `gandalf/gandalf`, `alice/alice`, or `bob/bob` (see 
 
 Same as recipe 8.4 but drop `--profile with-release` (and the
 `release` service from the `up -d` list) when you want to point the
-Assistant at an existing external Digital.ai Release installation.
-The Assistant reaches the embedded MCP endpoint on the external
+Agent Studio at an existing external Digital.ai Release installation.
+The Agent Studio reaches the embedded MCP endpoint on the external
 Release via the `${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}`
 URL chain.
 
@@ -1119,20 +1119,20 @@ First login suggestion when local Keycloak is in use: `gandalf/gandalf`,
 - `--project-directory .` is required when combining the two compose
   files so Compose resolves `extends` paths against the project root.
 - `test-lab/` is gitignored in spirit - keep certs, logs, and the named
-  `ask-release-postgres-data` volume outside source control.
+  `dai-agent-studio-postgres-data` volume outside source control.
 - See the [README.md](../README.md) for the full deployment, sizing,
   security, and troubleshooting reference.
 
-## 9) Hybrid scenario (On-Prem Assistant + SaaS LLM)
+## 9) Hybrid scenario (On-Prem Agent Studio + SaaS LLM)
 
-Use this scenario when the Assistant runs on-prem, while model
+Use this scenario when the Agent Studio runs on-prem, while model
 inference is handled by Digital.ai SaaS LLM endpoints. The embedded
 MCP endpoint on the (external or in-stack) Release is still the bridge
-between the Assistant and Digital.ai Release data/actions.
+between the Agent Studio and Digital.ai Release data/actions.
 
 Scope in this repository:
 
-- Start `release-assistant` only.
+- Start `dai-agent-studio` only.
 - Do not start local `llm-service-dbinit` or `llm-service-api`.
 
 Required minimum configuration:
@@ -1146,25 +1146,25 @@ Required minimum configuration:
 Installation steps:
 
 1. Prepare `.env` with the required values above.
-2. Configure Assistant runtime to use your approved SaaS LLM endpoint
+2. Configure Agent Studio runtime to use your approved SaaS LLM endpoint
    for your environment.
 3. Start core services without local LLM:
 
 ```bash
-docker compose up -d release-assistant
+docker compose up -d dai-agent-studio
 ```
 
 4. Verify deployment:
 
 ```bash
-curl -fsS "http://localhost:${ASSISTANT_PORT:-8090}/actuator/health/liveness" && echo " - assistant ok"
+curl -fsS "http://localhost:${AGENT_STUDIO_PORT:-8090}/actuator/health/liveness" && echo " - agent-studio ok"
 ```
 
-5. Run an end-to-end Ask Release chat test from Release UI.
+5. Run an end-to-end Digital.ai Agent Studio chat test from Release UI.
 
 Security checks for this scenario:
 
-- Allow egress from Assistant to the approved SaaS LLM endpoint only.
+- Allow egress from Agent Studio to the approved SaaS LLM endpoint only.
 - Keep provider credentials out of local compose configuration in this
   mode.
 
@@ -1176,7 +1176,7 @@ customer environment.
 
 Scope in this repository:
 
-- Start `llm-service-dbinit` + `llm-service-api` + `release-assistant`.
+- Start `llm-service-dbinit` + `llm-service-api` + `dai-agent-studio`.
 - Optionally include local postgres profile for labs.
 
 Required minimum configuration:
@@ -1198,7 +1198,7 @@ Installation steps:
 
 ```bash
 docker compose --profile with-llm-service up llm-service-dbinit
-docker compose --profile with-llm-service up -d llm-service-api release-assistant
+docker compose --profile with-llm-service up -d llm-service-api dai-agent-studio
 ```
 
 3. If using local postgres profile in labs:
@@ -1206,17 +1206,17 @@ docker compose --profile with-llm-service up -d llm-service-api release-assistan
 ```bash
 docker compose --profile with-postgres up -d postgres
 docker compose --profile with-postgres --profile with-llm-service up llm-service-dbinit
-docker compose --profile with-postgres --profile with-llm-service up -d llm-service-api release-assistant
+docker compose --profile with-postgres --profile with-llm-service up -d llm-service-api dai-agent-studio
 ```
 
 4. Verify deployment:
 
 ```bash
-curl -fsS "http://localhost:${ASSISTANT_PORT:-8090}/actuator/health/liveness" && echo " - assistant ok"
+curl -fsS "http://localhost:${AGENT_STUDIO_PORT:-8090}/actuator/health/liveness" && echo " - agent-studio ok"
 curl -fsS "http://localhost:${LLM_SERVICE_PORT:-9000}/llm/utility/ping" && echo " - llm-service ok"
 ```
 
-5. Run end-to-end Ask Release chat test and one RBAC negative test.
+5. Run end-to-end Digital.ai Agent Studio chat test and one RBAC negative test.
 
 Security checks for this scenario:
 
@@ -1228,14 +1228,14 @@ Security checks for this scenario:
 Lab-derived constraints and recommendations that apply across
 deployment modes:
 
-- **Container-native delivery only:** Ask Release components are
+- **Container-native delivery only:** Digital.ai Agent Studio components are
   supported as containers.
 - **On-Premises LLM Service Gateway model not supported:** The
   "On-Premises LLM Service Gateway" model described in the Labs
   architecture source is currently not supported in this deployment
   guide due to security constraints.
 - **PostgreSQL consolidation is supported:** Customers can host
-  Assistant and LLM service data on the same PostgreSQL server using
+  Agent Studio and LLM service data on the same PostgreSQL server using
   separate databases/schemas.
 
 ## 12) Test-stack configuration reference
@@ -1248,7 +1248,7 @@ fallbacks live in the per-service test compose file
 
 | Variable | Default | Description |
 |---|---|---|
-| `RELEASE_IMAGE` | `xebialabs/xl-release:26.3.1-1001.924-jdk25-slim` | Local Release image (used by `--profile with-release`) |
+| `RELEASE_IMAGE` | `xebialabsunsupported/xl-release:27.1.0-beta.1215` | Local Release image (used by `--profile with-release`) |
 | `KEYCLOAK_IMAGE` | `quay.io/keycloak/keycloak:26.7` | Local Keycloak image (used by `--profile with-keycloak`) |
 | `POSTGRES_IMAGE` | `postgres:18.4-alpine` | Postgres image (used by `--profile with-postgres` / `with-release`) |
 | `NGINX_IMAGE` | `nginx:1.31-alpine` | nginx image (used by `--profile with-nginx`) |
@@ -1299,12 +1299,12 @@ to point `OIDC_ISSUER_URI` and `DAI_AUTH_ISSUER_PATTERN` at when the
 | Variable | Compose default | Description |
 |---|---|---|
 | `NGINX_HOSTNAME` | `nginx.example.digital.ai.local` | Internal Docker network alias for the nginx container |
-| `NGINX_ASSISTANT_HOSTNAME` | _(empty)_ | Optional extra network alias for nginx so it is reachable by the Assistant public FQDN |
+| `NGINX_AGENT_STUDIO_HOSTNAME` | _(empty)_ | Optional extra network alias for nginx so it is reachable by the Agent Studio public FQDN |
 | `NGINX_RELEASE_HOSTNAME` | _(empty)_ | Optional extra network alias for nginx so it is reachable by the Release public FQDN (only with `--profile with-release`) |
 | `NGINX_IDP_HOSTNAME` | _(empty)_ | Optional extra network alias for nginx so it is reachable by the IdP public FQDN (only with `--profile with-keycloak`) |
 
 The vhost configs (`test-lab/nginx/conf.d/*.conf`) reference the
-`ASSISTANT_HOSTNAME`, `RELEASE_HOSTNAME`, and `IDP_HOSTNAME` vars from
+`AGENT_STUDIO_HOSTNAME`, `RELEASE_HOSTNAME`, and `IDP_HOSTNAME` vars from
 `.env.base` directly. The `NGINX_*_HOSTNAME` vars above only need to be
 set when you want nginx to also be reachable by an alternate FQDN that
 is not on the TLS cert (e.g. for split-DNS behind a corporate LB).
@@ -1385,10 +1385,10 @@ active.
 | nginx fails to start (`cannot load certificate`) | `test-lab/nginx/certs/tls.crt` / `tls.key` missing or unreadable | `ls -l test-lab/nginx/certs/`, `openssl x509 -in test-lab/nginx/certs/tls.crt -noout -subject -issuer` |
 | nginx 502 for a vhost | backend not started under the active profile set, or wrong alias | `docker compose ps`, `docker compose logs <backend>`, confirm the vhost's profile is active |
 | TLS handshake fails for a public FQDN | cert SAN does not include the requested hostname | reissue cert with the FQDN as a SAN, or set the matching `*_HOSTNAME` env var to a SAN you already have |
-| `network ask-release-data declared as external, but could not be found` (or `ask-release-net`) | TEST compose is being used standalone and the shared networks are flagged `external: true` | `git pull` - the fix drops `external: true` from the networks in `test-lab/docker-compose.yaml` so Compose auto-creates them; standalone runs work without first running the CORE compose |
+| `network dai-agent-studio-data declared as external, but could not be found` (or `dai-agent-studio-net`) | TEST compose is being used standalone and the shared networks are flagged `external: true` | `git pull` - the fix drops `external: true` from the networks in `test-lab/docker-compose.yaml` so Compose auto-creates them; standalone runs work without first running the CORE compose |
 | `Error response from daemon: error while creating mount source path '.../test-lab/nginx/certs/cacerts.jks': chown ...: permission denied` | Stale directory at `test-lab/nginx/certs/cacerts.jks` from a prior failed run; `test-lab/release/compose.yaml` previously pointed at this path | `rmdir test-lab/nginx/certs/cacerts.jks` (current compose now sources `certs/cacerts.jks` from the repo root, populated by `install-internal-ca.sh`); rerun `./install-internal-ca.sh <corp-ca-bundle.pem>` if `certs/cacerts.jks` is also missing |
 
-For the CORE-side troubleshooting (Assistant / LLM service auth,
+For the CORE-side troubleshooting (Agent Studio / LLM service auth,
 DB connectivity, OIDC issuer mismatches), see
 [README.md §14.3](../README.md#143-common-issues-and-first-response).
 
@@ -1399,14 +1399,14 @@ DB connectivity, OIDC issuer mismatches), see
   in-container bind mounts for certs and logs. Do not use the lab
   stack as-is in production.
 - Every lab profile is opt-in; the CORE compose starts the
-  release-assistant and (with `--profile with-llm-service`)
+  dai-agent-studio and (with `--profile with-llm-service`)
   llm-service-api without needing any of `test-lab/`.
 - The MCP (Model Context Protocol) server is no longer a separate
   service in this compose stack. It is embedded inside Digital.ai
   Release and exposed at
   `${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}`.
-  The Assistant connects to that endpoint directly over the
-  `ask-release-net` bridge; there is no MCP container, port, image,
+  The Agent Studio connects to that endpoint directly over the
+  `dai-agent-studio-net` bridge; there is no MCP container, port, image,
   or OIDC block.
 - The two compose files use shared network and volume names so the
   combined CORE + TEST stack resolves to a single set of resources.

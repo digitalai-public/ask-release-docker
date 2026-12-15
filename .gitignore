@@ -4,4 +4,4 @@ TODO.md
 .env-*
 certs/cacerts.jks
 certs/ca-bundle.pem
-release-assistant/logs/
+dai-agent-studio/logs/
