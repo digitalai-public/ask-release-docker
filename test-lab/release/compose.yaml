@@ -1,7 +1,7 @@
 services:
   release:
     image: ${RELEASE_IMAGE}
-    container_name: dai-agent-studio
+    container_name: dai-agent-studio-release
     restart: unless-stopped
     hostname: release
     profiles: ["with-release"]
