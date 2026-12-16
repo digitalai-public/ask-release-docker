@@ -8,7 +8,7 @@ These models have been tested and are supported.
 
 | Provider | Model | Model Name (`AI_LLM_CHAT_MODEL`) |
 |---|---|---|
-| Anthropic | Claude Sonnet 4.6 | `claude-sonnet-4-6` |
+| Anthropic | Claude Sonnet 5.5 | `claude-sonnet-5-5` |
 | Anthropic | Claude Sonnet 5 | `claude-sonnet-5` |
 | Anthropic | Claude Opus 5 | `claude-opus-5` |
 | OpenAI | GPT-4o | `gpt-4o` |

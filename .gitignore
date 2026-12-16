@@ -4,4 +4,3 @@ TODO.md
 .env-*
 certs/cacerts.jks
 certs/ca-bundle.pem
-dai-agent-studio/logs/
