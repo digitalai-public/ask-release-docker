@@ -52,25 +52,25 @@ Single-host Docker deployment; not high-availability. See §27.
 flowchart LR
     User[User Browser]
 
-    subgraph Release Zone
+    subgraph "Release Zone"
       Release[Digital.ai Release\nUI + API + embedded MCP :5516\n/s/mcp endpoint]
     end
 
-    subgraph Digital.ai Agent Studio Docker Zone
-      Agent Studio[Digital.ai Agent Studio :8090]
+    subgraph "Digital.ai Agent Studio Docker Zone"
+      AgentStudio[Digital.ai Agent Studio :8090]
       LLMApi[LLM Service API :9000]
       LLMInit[LLM Service DB Init one-shot]
     end
 
-    subgraph Digital.ai Agent Studio Internal Data Zone
+    subgraph "Digital.ai Agent Studio Internal Data Zone"
       PG[(PostgreSQL :5432\ninternal-only)]
     end
 
-    subgraph Identity Zone
+    subgraph "Identity Zone"
       IdP[OIDC Provider + JWKS\nKeycloak :8080 with --profile with-keycloak]
     end
 
-    subgraph External AI Zone
+    subgraph "External AI Zone"
       Provider[LLM Backend\nBedrock/OpenAI/Anthropic/self-hosted]
     end
 
@@ -79,16 +79,16 @@ flowchart LR
     User -->|HTTPS 5443| Ingress
     User -->|HTTPS 443 OIDC login| IdP
     Ingress -->|HTTPS 443| Release
-    Ingress -->|HTTPS 443| Agent Studio
+    Ingress -->|HTTPS 443| AgentStudio
     Ingress -->|HTTPS 443| IdP
-    Release -->|HTTPS 8090| Agent Studio
-    Agent Studio -->|HTTP 5516 /s/mcp + user JWT| Release
-    Agent Studio -->|HTTP 9000| LLMApi
+    Release -->|HTTPS 8090| AgentStudio
+    AgentStudio -->|HTTP 5516 /s/mcp + user JWT| Release
+    AgentStudio -->|HTTP 9000| LLMApi
     LLMApi -->|HTTPS 443| Provider
-    Agent Studio -->|TCP 5432| PG
+    AgentStudio -->|TCP 5432| PG
     LLMApi -->|TCP 5432| PG
     LLMInit -->|TCP 5432| PG
-    Agent Studio -->|HTTPS 443 OIDC discovery/JWKS| IdP
+    AgentStudio -->|HTTPS 443 OIDC discovery/JWKS| IdP
     LLMApi -->|HTTPS 443 OIDC discovery/JWKS| IdP
     Release -->|HTTPS 443 OIDC endpoints| IdP
 ```
@@ -393,7 +393,7 @@ with the local Release), see
 
 ```mermaid
 flowchart LR
-    Agent Studio[dai-agent-studio] --> Postgres[(customer-managed PostgreSQL<br/>RDS / Aurora / Azure / on-prem<br/>dbs: dai_agent_studio, dai_llm)]
+    AgentStudio[dai-agent-studio] --> Postgres[(customer-managed PostgreSQL<br/>RDS / Aurora / Azure / on-prem<br/>dbs: dai_agent_studio, dai_llm)]
     LlmApi[llm-service-api] --> Postgres
 ```
 
@@ -534,7 +534,7 @@ be rerun after a PITR restore to bring the LLM DB schema forward
 
 ```mermaid
 flowchart LR
-    Agent Studio[dai-agent-studio] --> Release[customer-managed Digital.ai Release<br/>existing on-prem or hosted deployment<br/>min version: 26.1.5<br/>embedded MCP at /s/mcp]
+    AgentStudio[dai-agent-studio] --> Release[customer-managed Digital.ai Release<br/>existing on-prem or hosted deployment<br/>min version: 26.1.5<br/>embedded MCP at /s/mcp]
     LlmApi[llm-service-api]
 ```
 
@@ -643,7 +643,7 @@ OIDC client config (§8.3) and that the user's bearer token has the
 
 ```mermaid
 flowchart LR
-    Agent Studio[dai-agent-studio] -->|OIDC discovery + JWKS + userinfo| IdP[enterprise OIDC IdP<br/>Okta / Entra / Ping / Auth0 / ...]
+    AgentStudio[dai-agent-studio] -->|OIDC discovery + JWKS + userinfo| IdP[enterprise OIDC IdP<br/>Okta / Entra / Ping / Auth0 / ...]
     LlmApi[llm-service-api] -->|OIDC discovery + JWKS + userinfo| IdP
 ```
 
