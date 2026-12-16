@@ -223,8 +223,8 @@ Two blocks are required for Digital.ai Agent Studio to work end-to-end:
   the Release UI exposes the Digital.ai Agent Studio chat and routes to the
   Agent Studio container.
 - `xl.security.auth.providers.oidc.*` so users authenticate against
-  your IdP. The `scopes` list **must** include `dai-svc` so the issued
-  user token carries the `dai-svc` audience the LLM service validates.
+  your IdP. With an external IdP the `scopes` list **must** include `dai-svc` so the issued
+  user token carries the scope the LLM service validates (the lab Keycloak realm has no `dai-svc`; see §8.3.2 in the root README).
 
 The HOCON file uses `${?VAR}` substitution so values are resolved
 directly from the release container's environment at startup. No init

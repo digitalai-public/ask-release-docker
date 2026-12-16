@@ -643,8 +643,8 @@ OIDC client config (§8.3) and that the user's bearer token has the
 
 ```mermaid
 flowchart LR
-    AgentStudio[dai-agent-studio] -->|OIDC discovery + JWKS + userinfo| IdP[enterprise OIDC IdP<br/>Okta / Entra / Ping / Auth0 / ...]
-    LlmApi[llm-service-api] -->|OIDC discovery + JWKS + userinfo| IdP
+    AgentStudio[dai-agent-studio] -->|OIDC discovery + JWKS| IdP[enterprise OIDC IdP<br/>Okta / Entra / Ping / Auth0 / ...]
+    LlmApi[llm-service-api] -->|OIDC discovery + JWKS| IdP
 ```
 
 The Agent Studio and LLM service validate bearer tokens from the same IdP.
@@ -658,7 +658,7 @@ container (see §8.2 and test-lab/README.md §3). The `dai-svc` scope
 
 The Digital.ai Agent Studio stack needs **two** OIDC client registrations in the
 enterprise IdP — one for the **Release** instance and one for the
-**Ask Digital.ai Agent Studio**. Both must be configured as below. The
+**Ask Release** client (the one Agent Studio uses). Both must be configured as below. They may also be one shared client that carries both sets of settings, as in the lab Keycloak realm (`xl-release`). The
 specific IdP navigation (Keycloak "Capabilities" tab, Okta
 "Allowed Clients" settings, etc.) varies by vendor; the conceptual
 settings are the same.
@@ -689,12 +689,13 @@ on Release):
 | Client type | Confidential |
 | **Standard flow** | **Enabled** |
 | **Standard token exchange** | **Enabled** (`urn:ietf:params:oauth:grant-type:token-exchange`). Without this, the Agent Studio's token-exchange request is rejected by the IdP and the embedded MCP endpoint gets no usable token. |
+| **Valid redirect URIs** | `https://<agent-studio-public-fqdn>/login/oauth2/code/ui-auth-server` (Spring Security `redirect-uri` for the `ui-auth-server` registration; a `/login/oauth2/code/*` wildcard also works) |
 | Post-logout redirect URI | `https://<agent-studio-public-fqdn>` |
 | Grant types | `authorization_code`, `client_credentials` (for service-to-service), `refresh_token` |
-| Scopes | `openid`, `dai-svc` |
+| Scopes | `openid`, `dai-svc`. The Agent Studio UI login always requests `dai-svc` (fixed in `release-ai-assistant-config.yaml`); `OAUTH2_SCOPES` only sets the scopes of the token-exchange request. The lab realm has no `dai-svc` scope (it defines `dai:global` and `dai.llm:admin`), so `OAUTH2_SCOPES="openid"` is used there. |
 | Token type | JWT (RS256-signed) |
 | ID token lifetime | 5-15 min (short-lived) |
-| Access token lifetime | **30** minutes (30 min is the Digital.ai Agent Studio default; align with your security policy) |
+| Access token lifetime | **30** minutes recommended (align with your security policy). The lab realm does not override the Keycloak default of 5 minutes. |
 | Refresh token lifetime | 8-24 hours |
 
 **Mappers (on the Agent Studio client):**
@@ -911,8 +912,9 @@ token. For this chain to succeed, the IdP client identified by
 **On the client matching `OAUTH2_TOKEN_CLIENT_ID`:**
 
 1. **Settings** tab -> **Valid redirect URIs**: add
-   `https://<agent-studio-public-fqdn>/login/oauth2/code/*` (Spring
-   Security default).
+   `https://<agent-studio-public-fqdn>/login/oauth2/code/ui-auth-server`
+   (Spring Security redirect for the `ui-auth-server` registration; a
+   `/login/oauth2/code/*` wildcard also works).
 2. **Capabilities** tab -> enable **Standard flow** (required for
    the browser login redirect).
 3. **Capabilities** tab -> enable **Standard token exchange**.
@@ -921,7 +923,8 @@ token. For this chain to succeed, the IdP client identified by
      usable token.
 4. **Access token lifespan** -> set to **30** (minutes).
    - Controls how long the exchanged token remains valid. 30 min is
-     the Digital.ai Agent Studio default; align with your security policy.
+     the recommended value (the lab realm keeps the Keycloak default
+     of 5 min); align with your security policy.
      Shorter = less blast radius on leak; longer = fewer re-auth
      prompts.
 5. **Mappers** tab -> **Add mapper**:
@@ -937,15 +940,17 @@ token. For this chain to succeed, the IdP client identified by
    the Agent Studio's own client ID as audience, and the LLM service /
    embedded MCP endpoint reject it with an audience-validation error.
 
-**On the Release client registration** (the `xl-release` client in
-the local Keycloak realm), repeat the same configuration:
+**On the Release client registration** (in the local Keycloak realm the
+`xl-release` client is shared by Release and the Agent Studio, so it
+already carries both apps' redirect URIs and token exchange). If you use
+a separate Release client, configure it as follows:
 
 1. **Settings** tab -> **Valid redirect URIs**: add
    `https://<release-public-fqdn>/oidc-login` (matches
    `${RELEASE_OIDC_REDIRECT_URI}`).
 2. **Capabilities** tab -> enable **Standard flow**.
 3. **Capabilities** tab -> **Standard token exchange** is **not**
-   required on the Release client (the Agent Studio exchanges tokens;
+   required on a separate Release client (the Agent Studio exchanges tokens;
    Release only consumes the resulting access token).
 
 **Verify after saving:**
@@ -975,7 +980,7 @@ on the client.
 - Expected token chain: user -> Release UI -> Agent Studio -> embedded MCP endpoint on Release -> Release API.
 - The Agent Studio and LLM service derive their OIDC issuer from `OIDC_ISSUER_URI`; Release derives its own via `RELEASE_OIDC_ISSUER` (defaults to `OIDC_ISSUER_URI`). JWKS URIs are derived automatically.
 - Agent Studio uses `OIDC_ISSUER_URI` as Spring Security resource-server issuer-uri to validate inbound tokens.
-- LLM service validates JWT audience based on OIDC metadata; required audience is `dai-svc`.
+- LLM service validates the token issuer against `DAI_AUTH_ISSUER_PATTERN` (no default; set it to `OIDC_ISSUER_URI`) and the JWT audience based on OIDC metadata. The `dai-svc` scope must be present in the token.
 - The embedded MCP endpoint on Release is reached at `${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}`; auth is handled by the Release image's existing OIDC chain (same `RELEASE_OIDC_*` vars).
 - For production hardening, use strict issuer matching and avoid wildcard issuer regexes.
 
@@ -1190,7 +1195,7 @@ Derived from the hostnames and ports above. Override here when proxying in front
 |---|---|---|
 | `OAUTH2_TOKEN_CLIENT_ID` | `replace-me` | OAuth2 client ID used by Agent Studio for token exchange |
 | `OAUTH2_TOKEN_CLIENT_SECRET` | `replace-me` | OAuth2 client secret used by Agent Studio |
-| `OIDC_ISSUER_URI` | `https://${IDP_HOSTNAME}/auth/realms/company` | Spring Security issuer-uri used by Agent Studio for inbound token validation; also consumed by the LLM service and Release (`RELEASE_OIDC_ISSUER`) via their default chains |
+| `OIDC_ISSUER_URI` | `https://${IDP_HOSTNAME}/auth/realms/company` (Keycloak 17+ has no `/auth` prefix, e.g. `/realms/<realm>`) | Spring Security issuer-uri used by Agent Studio for inbound token validation; also consumed by the LLM service and Release (`RELEASE_OIDC_ISSUER`) via their default chains |
 
 > **Derived values** (resolved automatically by `${VAR:-default}` in the per-service compose files; do not configure manually unless your IdP uses a non-Keycloak layout):
 >
