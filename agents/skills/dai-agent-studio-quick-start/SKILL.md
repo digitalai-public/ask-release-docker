@@ -1,9 +1,9 @@
 ---
-name: ask-release-quick-start
-description: Use when setting up a new Ask Release local lab instance with test-lab/QUICK-START.md, including env collection, docker compose run order, and health verification.
+name: dai-agent-studio-quick-start
+description: Use when setting up a new Digital.ai Agent Studio local lab instance with test-lab/QUICK-START.md, including env collection, docker compose run order, and health verification.
 ---
 
-# Ask Release Quick Start
+# Digital.ai Agent Studio Quick Start
 
 Use this skill ONLY for setting up or validating the local HTTP lab stack documented in `test-lab/QUICK-START.md`.
 
@@ -36,11 +36,11 @@ cp .env.base .env
 2. Ensure Quick Start overrides are present in `.env`:
 
 - `POSTGRES_HOSTNAME=postgres`
-- `ASSISTANT_HOSTNAME=release-assistant.example.digital.ai.local`
+- `AGENT_STUDIO_HOSTNAME=dai-agent-studio.example.digital.ai.local`
 - `RELEASE_HOSTNAME=release.example.digital.ai.local`
 - `IDP_HOSTNAME=identity.example.digital.ai.local`
 - `RELEASE_PUBLIC_URL=http://${RELEASE_HOSTNAME}:${RELEASE_HTTP_PORT}`
-- `RELEASE_ASSISTANT_PUBLIC_URL=http://${ASSISTANT_HOSTNAME}:${ASSISTANT_PORT}`
+- `AGENT_STUDIO_PUBLIC_URL=http://${AGENT_STUDIO_HOSTNAME}:${AGENT_STUDIO_PORT}`
 - `KEYCLOAK_REALM=xl-platform`
 - `KEYCLOAK_LOCAL_ISSUER=http://${IDP_HOSTNAME}:${KEYCLOAK_HTTP_PORT}/realms/${KEYCLOAK_REALM}`
 - `OIDC_ISSUER_URI=http://${IDP_HOSTNAME}:${KEYCLOAK_HTTP_PORT}/realms/xl-platform`
@@ -76,7 +76,7 @@ docker compose --project-directory . \
   -f docker-compose.yaml \
   -f test-lab/docker-compose.yaml \
   --profile with-postgres --profile with-llm-service --profile with-keycloak --profile with-release \
-  up -d llm-service-api release release-assistant xl-cli-apply-permissions
+  up -d llm-service-api release dai-agent-studio xl-cli-apply-permissions
 ```
 
 ## After changing `.env`
@@ -91,7 +91,7 @@ docker compose --project-directory . \
   -f docker-compose.yaml \
   -f test-lab/docker-compose.yaml \
   --profile with-postgres --profile with-llm-service --profile with-keycloak --profile with-release \
-  up -d llm-service-api release release-assistant keycloak xl-cli-apply-permissions
+  up -d llm-service-api release dai-agent-studio keycloak xl-cli-apply-permissions
 ```
 
 If DB-related env vars changed, include Postgres too:
@@ -101,7 +101,7 @@ docker compose --project-directory . \
   -f docker-compose.yaml \
   -f test-lab/docker-compose.yaml \
   --profile with-postgres --profile with-llm-service --profile with-keycloak --profile with-release \
-  up -d postgres llm-service-api release release-assistant keycloak xl-cli-apply-permissions
+  up -d postgres llm-service-api release dai-agent-studio keycloak xl-cli-apply-permissions
 ```
 
 ## Verify
@@ -114,7 +114,7 @@ docker compose --project-directory . \
   ps
 
 curl -fsS "http://127.0.0.1:${RELEASE_HTTP_PORT:-5516}/s/actuator/health/liveness"
-curl -fsS "http://localhost:${ASSISTANT_PORT:-8090}/actuator/health/liveness"
+curl -fsS "http://localhost:${AGENT_STUDIO_PORT:-8090}/actuator/health/liveness"
 curl -fsS "http://localhost:${LLM_SERVICE_PORT:-9000}/llm/utility/ping"
 curl -fsS "http://localhost:${KEYCLOAK_MGMT_PORT:-25090}/health/ready"
 ```
@@ -132,7 +132,7 @@ docker compose --project-directory . \
   --profile with-postgres --profile with-llm-service --profile with-keycloak --profile with-release \
   down --remove-orphans
 # remove db data
-docker volume rm ask-release-postgres-data
+docker volume rm dai-agent-studio-postgres-data
 # clean generated files except .env
 git clean -fdx -e .env
 ```

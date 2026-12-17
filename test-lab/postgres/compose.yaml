@@ -1,7 +1,7 @@
 services:
   postgres:
     image: ${POSTGRES_IMAGE:-postgres:18.4-alpine}
-    container_name: ask-release-postgres
+    container_name: dai-agent-studio-postgres
     restart: unless-stopped
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-postgres}
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
     volumes:
-      - ask_release_postgres_data:/var/lib/postgresql
+      - dai_agent_studio_postgres_data:/var/lib/postgresql
       - ./initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN_USER:-postgres} -d postgres"]
@@ -19,10 +19,10 @@ services:
       retries: 5
       start_period: 30s
     networks:
-      ask-release-data:
+      dai-agent-studio-data:
         aliases:
           - postgres-db
 
 volumes:
-  ask_release_postgres_data:
-    name: ask-release-postgres-data
+  dai_agent_studio_postgres_data:
+    name: dai-agent-studio-postgres-data

@@ -8,7 +8,7 @@ These models have been tested and are supported.
 
 | Provider | Model | Model Name (`AI_LLM_CHAT_MODEL`) |
 |---|---|---|
-| Anthropic | Claude Sonnet 4.6 | `claude-sonnet-4-6` |
+| Anthropic | Claude Sonnet 5.5 | `claude-sonnet-5-5` |
 | Anthropic | Claude Sonnet 5 | `claude-sonnet-5` |
 | Anthropic | Claude Opus 5 | `claude-opus-5` |
 | OpenAI | GPT-4o | `gpt-4o` |
@@ -17,7 +17,7 @@ These models have been tested and are supported.
 
 ## Unsupported Models
 
-These models do not work with AI Assistant.
+These models do not work with AI Agent Studio.
 
 | Provider | Model | 
 |---|---|
@@ -27,4 +27,4 @@ These models do not work with AI Assistant.
 
 ## Other Models
 
-Any model not listed above has not been validated with AI Assistant. It may work, but verify tool-calling behavior with quick start installation before using it in production.
+Any model not listed above has not been validated with AI Agent Studio. It may work, but verify tool-calling behavior with quick start installation before using it in production.

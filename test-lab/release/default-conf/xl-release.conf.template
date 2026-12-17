@@ -17,7 +17,7 @@ xl {
   features {
      ai {
         enabled = true
-        assistant-url = "" ${?RELEASE_ASSISTANT_URL}
+        assistant-url = "" ${?AGENT_STUDIO_URL}
      }
   }
 

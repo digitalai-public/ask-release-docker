@@ -7,7 +7,7 @@
 #   ./install-internal-ca.sh <path-to-corporate-ca-bundle.pem>
 #
 # Outputs (idempotent — re-runs overwrite with the same content):
-#   certs/cacerts.jks    JDK truststore for release-assistant
+#   certs/cacerts.jks    JDK truststore for dai-agent-studio
 #   certs/ca-bundle.pem  OpenSSL bundle for llm-service-api
 #
 # Both files are gitignored; they are deployment-specific artifacts, not
@@ -21,7 +21,7 @@
 #
 # After running, restart the CORE services:
 #   docker compose -f docker-compose.yaml --profile with-llm-service \
-#     restart release-assistant llm-service-api
+#     restart dai-agent-studio llm-service-api
 #
 # See README.md §28 for the full procedure and lifecycle.
 # ----------------------------------------------------------------------------
@@ -33,7 +33,7 @@ OUT_DIR="${SCRIPT_DIR}/certs"
 JKS="${OUT_DIR}/cacerts.jks"
 PEM="${OUT_DIR}/ca-bundle.pem"
 JKS_PASS="changeit"
-JKS_ALIAS_PREFIX="ask-release-internal-ca"
+JKS_ALIAS_PREFIX="dai-agent-studio-internal-ca"
 
 log() { printf '[install-internal-ca] %s\n' "$*"; }
 err() { printf '[install-internal-ca] ERROR: %s\n' "$*" >&2; }
@@ -135,7 +135,7 @@ chmod 0644 "${JKS}" "${PEM}"
 log "set 0644 permissions on ${JKS} and ${PEM}"
 
 log "done. activate the internal-CA trust overlay on your next docker compose run:"
-log "  # CORE-only stack (release-assistant, llm-service-api)"
+log "  # CORE-only stack (dai-agent-studio, llm-service-api)"
 log "  docker compose \\"
 log "    -f docker-compose.yaml \\"
 log "    -f docker-compose.with-internal-ca.yaml \\"

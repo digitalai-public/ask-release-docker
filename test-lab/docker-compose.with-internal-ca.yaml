@@ -1,10 +1,10 @@
 # ----------------------------------------------------------------------------
-# Internal-CA trust overlay for the test Ask Release Docker stack.
+# Internal-CA trust overlay for the test Digital.ai Agent Studio Docker stack.
 #
 # Activates internal-CA trust for the in-stack `release` service (the only
 # JDK-based service in the test stack). Mirrors the production overlay at
 # docker-compose.with-internal-ca.yaml for the two CORE services
-# (release-assistant, llm-service-api).
+# (dai-agent-studio, llm-service-api).
 #
 # Usage (combined with both production and test overlays):
 #   docker compose \

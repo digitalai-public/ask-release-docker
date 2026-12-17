@@ -1,10 +1,10 @@
 # ----------------------------------------------------------------------------
-# Digital.ai Release AI Assistant - Complete Configuration
-# Mirrors k8s-resources/release-assistant/base/release-ai-assistant-configmap.yaml
-# Mounted by release-assistant/compose.yaml at /app/config/release-ai-assistant-config.yaml
+# Digital.ai Agent Studio - Complete Configuration
+# Mirrors k8s-resources/dai-agent-studio/base/release-ai-assistant-configmap.yaml
+# Mounted by dai-agent-studio/compose.yaml at /app/config/release-ai-assistant-config.yaml
 #
 # All `${VAR:default}` placeholders are resolved from the container environment
-# at startup (see release-assistant/compose.yaml `environment:` block).
+# at startup (see dai-agent-studio/compose.yaml `environment:` block).
 #
 # For local LLM Service mode, override:
 #   ai.llm.base-url:  http://llm-service-api:9000
@@ -12,7 +12,7 @@
 #
 # The MCP endpoint is embedded inside Digital.ai Release and exposed at
 # ${RELEASE_BASE_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}. Both vars are
-# sourced from release-assistant/compose.yaml.
+# sourced from dai-agent-studio/compose.yaml.
 # ----------------------------------------------------------------------------
 
 spring:
@@ -76,7 +76,7 @@ spring:
       # (e.g. http://llm-service-api:9000) or to any approved external gateway.
       base-url: ${AI_LLM_BASE_URL:https://api.staging.digital.ai/llm}
       chat:
-        model: ${AI_LLM_CHAT_MODEL:claude-sonnet-4-6}
+        model: ${AI_LLM_CHAT_MODEL:claude-sonnet-5-5}
         stream-options:
           include-usage: true
         max-tokens: ${AI_LLM_CHAT_MAX_TOKENS:4096}

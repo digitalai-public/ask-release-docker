@@ -1,9 +1,9 @@
 ---
-name: ask-release-https-full-lab
-description: Use when installing Ask Release recipe 8.4 (https, with-llm-service, with-postgres, with-release, with-keycloak), including cert generation, internal-CA overlay, compose run order, and health checks.
+name: dai-agent-studio-https-full-lab
+description: Use when installing Digital.ai Agent Studio recipe 8.4 (https, with-llm-service, with-postgres, with-release, with-keycloak), including cert generation, internal-CA overlay, compose run order, and health checks.
 ---
 
-# Ask Release HTTPS Full Lab (Recipe 8.4)
+# Digital.ai Agent Studio HTTPS Full Lab (Recipe 8.4)
 
 Use this skill ONLY for `test-lab/README.md` recipe `8.4 https, with-llm, with-postgres, with-release, with-keycloak`.
 
@@ -37,17 +37,17 @@ cp .env.base .env
 
 ```text
 127.0.0.1       release.example.digital.ai.nginx
-127.0.0.1       release-assistant.example.digital.ai.nginx
+127.0.0.1       dai-agent-studio.example.digital.ai.nginx
 127.0.0.1       identity.example.digital.ai.nginx
 ```
 
 3) Ensure these overrides are present in `.env`:
 
 - `NGINX_RELEASE_HOSTNAME=release.example.digital.ai.nginx`
-- `NGINX_ASSISTANT_HOSTNAME=release-assistant.example.digital.ai.nginx`
+- `NGINX_AGENT_STUDIO_HOSTNAME=dai-agent-studio.example.digital.ai.nginx`
 - `NGINX_IDP_HOSTNAME=identity.example.digital.ai.nginx`
 - `RELEASE_PUBLIC_URL=https://${NGINX_RELEASE_HOSTNAME}:${NGINX_HTTPS_PORT}`
-- `RELEASE_ASSISTANT_PUBLIC_URL=https://${NGINX_ASSISTANT_HOSTNAME}:${NGINX_HTTPS_PORT}`
+- `AGENT_STUDIO_PUBLIC_URL=https://${NGINX_AGENT_STUDIO_HOSTNAME}:${NGINX_HTTPS_PORT}`
 - `OAUTH2_SCOPES="openid"`
 - `OAUTH2_TOKEN_CLIENT_ID=xl-release`
 - `OAUTH2_TOKEN_CLIENT_SECRET=ab2088f6-2251-4233-9b22-e24db6a67483`
@@ -65,10 +65,10 @@ Use `OAUTH2_SCOPES="openid"` only for this local Keycloak HTTPS lab recipe. For 
 4) Generate local self-signed certs for nginx:
 
 ```bash
-SAN="DNS:release.example.digital.ai.nginx,DNS:release-assistant.example.digital.ai.nginx,DNS:identity.example.digital.ai.nginx"
+SAN="DNS:release.example.digital.ai.nginx,DNS:dai-agent-studio.example.digital.ai.nginx,DNS:identity.example.digital.ai.nginx"
 openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
     -keyout test-lab/nginx/certs/tls.key -out test-lab/nginx/certs/tls.crt \
-    -subj "/CN=ask-release" \
+    -subj "/CN=dai-agent-studio" \
     -addext "subjectAltName=${SAN}"
 ```
 
@@ -88,7 +88,7 @@ docker compose \
   -f test-lab/docker-compose.yaml \
   -f test-lab/docker-compose.with-internal-ca.yaml \
   --profile with-postgres --profile with-llm-service --profile with-keycloak --profile with-nginx --profile with-release \
-  up -d postgres llm-service-api keycloak nginx release release-assistant xl-cli-apply-permissions
+  up -d postgres llm-service-api keycloak nginx release dai-agent-studio xl-cli-apply-permissions
 ```
 
 ## Verify
@@ -109,14 +109,14 @@ docker compose \
 2) Check endpoints through nginx:
 
 ```bash
-curl -kfsS "https://release-assistant.example.digital.ai.nginx:5443/actuator/health/liveness"
+curl -kfsS "https://dai-agent-studio.example.digital.ai.nginx:5443/actuator/health/liveness"
 curl -kfsS "https://release.example.digital.ai.nginx:5443/s/actuator/health/liveness"
 curl -kfsS "https://identity.example.digital.ai.nginx:5443/realms/xl-platform/.well-known/openid-configuration"
 ```
 
-Before opening Release in a browser, open the assistant health URL and accept the certificate warning for the self-signed cert:
+Before opening Release in a browser, open the agent-studio health URL and accept the certificate warning for the self-signed cert:
 
-- `https://release-assistant.example.digital.ai.nginx:5443/actuator/health`
+- `https://dai-agent-studio.example.digital.ai.nginx:5443/actuator/health`
 
 Open:
 
@@ -134,7 +134,7 @@ docker compose \
   --profile with-postgres --profile with-llm-service --profile with-keycloak --profile with-nginx --profile with-release \
   down --remove-orphans
 # remove db data
-docker volume rm ask-release-postgres-data
+docker volume rm dai-agent-studio-postgres-data
 # clean generated files except .env
 git clean -fdx -e .env
 ```

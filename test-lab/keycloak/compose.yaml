@@ -1,6 +1,6 @@
 services:
   keycloak:
-    container_name: ask-release-keycloak
+    container_name: dai-agent-studio-keycloak
     image: ${KEYCLOAK_IMAGE}
     # see https://www.keycloak.org/server/containers for more details
     command:
@@ -31,7 +31,7 @@ services:
       DB_VENDOR: H2
       KC_HOSTNAME: ${KEYCLOAK_PROTOCOL:-http}://${KEYCLOAK_HOSTNAME:-${IDP_HOSTNAME:-identity.example.digital.ai.local}}:${KEYCLOAK_PORT:-${KEYCLOAK_HTTP_PORT:-5080}}
     networks:
-      ask-release-net:
+      dai-agent-studio-net:
         aliases:
           - keycloak
           - ${IDP_HOSTNAME:-identity.example.digital.ai.local}

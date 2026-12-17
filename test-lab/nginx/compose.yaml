@@ -1,7 +1,7 @@
 services:
   nginx:
     image: ${NGINX_IMAGE:-nginx:1.31-alpine}
-    container_name: ask-release-nginx
+    container_name: dai-agent-studio-nginx
     restart: unless-stopped
     hostname: nginx
     profiles: ["with-nginx"]
@@ -23,10 +23,10 @@ services:
       retries: 5
       start_period: 15s
     networks:
-      ask-release-net:
+      dai-agent-studio-net:
         aliases:
           - nginx
           - ${NGINX_HOSTNAME:-nginx.example.digital.ai.local}
-          - ${NGINX_ASSISTANT_HOSTNAME:-}
+          - ${NGINX_AGENT_STUDIO_HOSTNAME:-}
           - ${NGINX_RELEASE_HOSTNAME:-}
           - ${NGINX_IDP_HOSTNAME:-}

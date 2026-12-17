@@ -19,9 +19,9 @@ What we are intentionally not using here:
 How traffic flows in this quick start:
 
 - browser -> `http://release.example.digital.ai.local:5516`
-- Release -> Assistant (`RELEASE_ASSISTANT_PUBLIC_URL`)
-- Assistant -> Release embedded MCP endpoint `${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}` (internal docker network)
-- Assistant -> local LLM service (`http://llm-service-api:9000/llm`)
+- Release -> Agent Studio (`AGENT_STUDIO_PUBLIC_URL`)
+- Agent Studio -> Release embedded MCP endpoint `${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}` (internal docker network)
+- Agent Studio -> local LLM service (`http://llm-service-api:9000/llm`)
 - OIDC auth -> local Keycloak over HTTP on `:5080`
 
 ## 1) Prepare hostnames
@@ -30,7 +30,7 @@ Add to `/etc/hosts` (or Windows hosts file):
 
 ```text
 127.0.0.1       release.example.digital.ai.local
-127.0.0.1       release-assistant.example.digital.ai.local
+127.0.0.1       dai-agent-studio.example.digital.ai.local
 127.0.0.1       identity.example.digital.ai.local
 ```
 
@@ -50,12 +50,12 @@ OAUTH2_TOKEN_CLIENT_ID=xl-release
 OAUTH2_TOKEN_CLIENT_SECRET=ab2088f6-2251-4233-9b22-e24db6a67483
 
 POSTGRES_HOSTNAME=postgres
-ASSISTANT_HOSTNAME=release-assistant.example.digital.ai.local
+AGENT_STUDIO_HOSTNAME=dai-agent-studio.example.digital.ai.local
 RELEASE_HOSTNAME=release.example.digital.ai.local
 IDP_HOSTNAME=identity.example.digital.ai.local
 
 RELEASE_PUBLIC_URL=http://${RELEASE_HOSTNAME}:${RELEASE_HTTP_PORT}
-RELEASE_ASSISTANT_PUBLIC_URL=http://${ASSISTANT_HOSTNAME}:${ASSISTANT_PORT}
+AGENT_STUDIO_PUBLIC_URL=http://${AGENT_STUDIO_HOSTNAME}:${AGENT_STUDIO_PORT}
 
 KEYCLOAK_REALM=xl-platform
 KEYCLOAK_LOCAL_ISSUER=http://${IDP_HOSTNAME}:${KEYCLOAK_HTTP_PORT}/realms/${KEYCLOAK_REALM}
@@ -71,16 +71,16 @@ LLM_SERVICE_DEFAULT_PROVIDER_CONFIG=replace-me-base64
 
 Why these values matter:
 
-- `RELEASE_PUBLIC_URL` and `RELEASE_ASSISTANT_PUBLIC_URL` keep Release and Assistant links consistent for browser access.
+- `RELEASE_PUBLIC_URL` and `AGENT_STUDIO_PUBLIC_URL` keep Release and Agent Studio links consistent for browser access.
 - `KEYCLOAK_LOCAL_ISSUER` / `OIDC_ISSUER_URI` point all auth validation to local Keycloak.
 - `OAUTH2_SCOPES="openid"` is intentional for this local Keycloak lab recipe. For external IdP or production-style setups, use `OAUTH2_SCOPES="openid,dai-svc"`.
-- `AI_LLM_BASE_URL` switches Assistant to the in-stack LLM service.
+- `AI_LLM_BASE_URL` switches Agent Studio to the in-stack LLM service.
 - `DAI_*` and `LLM_SERVICE_DEFAULT_PROVIDER_CONFIG` are required by the LLM service tenant/provider bootstrap.
-- `RELEASE_MCP_SERVER_ENDPOINT` (defaults to `/s/mcp`) point the Assistant at the embedded MCP endpoint on the in-bridge Release alias.
+- `RELEASE_MCP_SERVER_ENDPOINT` (defaults to `/s/mcp`) point the Agent Studio at the embedded MCP endpoint on the in-bridge Release alias.
 
 Put your update for the following keys:
 
-- `AI_LLM_CHAT_MODEL` - Model name returned by the LLM endpoint (for example: `claude-sonnet-4-6`). For the validated model list, see `SUPPORTED-MODELS.md`.
+- `AI_LLM_CHAT_MODEL` - Model name returned by the LLM endpoint (for example: `claude-sonnet-5-5`). For the validated model list, see `SUPPORTED-MODELS.md`.
 - `DAI_ACCOUNT_ID` - Multi-tenant account ID (must be UUID in format: `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`, for test-lab purpose it can be any value)
 - `LLM_SERVICE_DEFAULT_PROVIDER_CONFIG` - Base64 encoded provider JSON (required for local LLM mode), check example of json files in the `llm-service` folder.
 
@@ -111,14 +111,14 @@ curl -fsS "http://localhost:${KEYCLOAK_MGMT_PORT:-25090}/health/ready"
 
 ## 4) Start application services
 
-Now start Release, Assistant, and the LLM API (`llm-service-dbinit` will run as dependecy).
+Now start Release, Agent Studio, and the LLM API (`llm-service-dbinit` will run as dependecy).
 
 ```bash
 docker compose --project-directory . \
   -f docker-compose.yaml \
   -f test-lab/docker-compose.yaml \
   --profile with-postgres --profile with-llm-service --profile with-keycloak --profile with-release \
-  up -d llm-service-api release release-assistant xl-cli-apply-permissions
+  up -d llm-service-api release dai-agent-studio xl-cli-apply-permissions
 ```
 
 ## 5) Verify
@@ -137,7 +137,7 @@ Check health endpoints:
 
 ```bash
 curl -fsS "http://127.0.0.1:${RELEASE_HTTP_PORT:-5516}/s/actuator/health/liveness"
-curl -fsS "http://localhost:${ASSISTANT_PORT:-8090}/actuator/health/liveness"
+curl -fsS "http://localhost:${AGENT_STUDIO_PORT:-8090}/actuator/health/liveness"
 curl -fsS "http://localhost:${LLM_SERVICE_PORT:-9000}/llm/utility/ping"
 curl -fsS "http://localhost:${KEYCLOAK_MGMT_PORT:-25090}/health/ready"
 ```
@@ -193,7 +193,7 @@ docker compose --project-directory . \
   -f docker-compose.yaml \
   -f test-lab/docker-compose.yaml \
   --profile with-postgres --profile with-llm-service --profile with-keycloak --profile with-release \
-  logs -f release release-assistant llm-service-api keycloak postgres
+  logs -f release dai-agent-studio llm-service-api keycloak postgres
 ```
 
 ## 7) Tear down
@@ -205,7 +205,7 @@ docker compose --project-directory . \
   --profile with-postgres --profile with-llm-service --profile with-keycloak --profile with-release \
   down --remove-orphans
 # remove db data
-docker volume rm ask-release-postgres-data
+docker volume rm dai-agent-studio-postgres-data
 # clean generated files except .env
 git clean -fdx -e .env
 ```

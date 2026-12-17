@@ -1,6 +1,6 @@
-# Ask Release Docker Deployment for Secured On-Prem Environments
+# Digital.ai Agent Studio Docker Deployment for Secured On-Prem Environments
 
-This repository provides a Docker Compose deployment pattern and enterprise documentation for running Ask Release on-premises in secured environments.
+This repository provides a Docker Compose deployment pattern and enterprise documentation for running Digital.ai Agent Studio on-premises in secured environments.
 
 ## 0) About this documentation
 
@@ -13,7 +13,7 @@ This repository ships two documents, one compose stack each:
 | [test-lab/QUICK-START.md](test-lab/QUICK-START.md) | **Guided quick install** for the full local HTTP lab stack (`with-llm-service`, `with-postgres`, `with-release`, `with-keycloak`) with step-by-step explanation, plus preloaded local Keycloak test-user credentials. | `docker-compose.yaml` + `test-lab/docker-compose.yaml` |
 
 The split mirrors the compose-file split: the CORE compose (`docker-compose.yaml`)
-ships the production services (release-assistant, llm-service), and
+ships the production services (dai-agent-studio, llm-service), and
 the TEST compose (`test-lab/docker-compose.yaml`) ships the opt-in lab
 services (keycloak, nginx, postgres, release). For local-lab end-to-end
 runs, combine them with `-f docker-compose.yaml -f
@@ -23,7 +23,7 @@ Compose resolves `extends` paths against the project root.
 > **Note:** The MCP (Model Context Protocol) server is no longer a
 > separate component. It is embedded inside Digital.ai Release and
 > exposed at the `${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}` path on the
-> Release base URL. The Assistant connects to that endpoint directly
+> Release base URL. The Agent Studio connects to that endpoint directly
 > via `${RELEASE_PUBLIC_URL}`; there is no separate MCP container,
 > port, image, or OIDC block in this compose stack.
 
@@ -35,7 +35,7 @@ production-only links back here.
 
 In this on-prem model, the customer runs and operates:
 
-- Release Assistant
+- Digital.ai Agent Studio
 - LLM Service (API and DB init)
 - PostgreSQL (customer-managed or optionally local in this compose)
 - Digital.ai Release (existing customer installation, or optional local container from this repo) - hosts the embedded MCP server endpoint at `${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}`
@@ -52,25 +52,25 @@ Single-host Docker deployment; not high-availability. See §27.
 flowchart LR
     User[User Browser]
 
-    subgraph Release Zone
+    subgraph "Release Zone"
       Release[Digital.ai Release\nUI + API + embedded MCP :5516\n/s/mcp endpoint]
     end
 
-    subgraph Ask Release Docker Zone
-      Assistant[Release Assistant :8090]
+    subgraph "Digital.ai Agent Studio Docker Zone"
+      AgentStudio[Digital.ai Agent Studio :8090]
       LLMApi[LLM Service API :9000]
       LLMInit[LLM Service DB Init one-shot]
     end
 
-    subgraph Ask Release Internal Data Zone
+    subgraph "Digital.ai Agent Studio Internal Data Zone"
       PG[(PostgreSQL :5432\ninternal-only)]
     end
 
-    subgraph Identity Zone
+    subgraph "Identity Zone"
       IdP[OIDC Provider + JWKS\nKeycloak :8080 with --profile with-keycloak]
     end
 
-    subgraph External AI Zone
+    subgraph "External AI Zone"
       Provider[LLM Backend\nBedrock/OpenAI/Anthropic/self-hosted]
     end
 
@@ -79,70 +79,70 @@ flowchart LR
     User -->|HTTPS 5443| Ingress
     User -->|HTTPS 443 OIDC login| IdP
     Ingress -->|HTTPS 443| Release
-    Ingress -->|HTTPS 443| Assistant
+    Ingress -->|HTTPS 443| AgentStudio
     Ingress -->|HTTPS 443| IdP
-    Release -->|HTTPS 8090| Assistant
-    Assistant -->|HTTP 5516 /s/mcp + user JWT| Release
-    Assistant -->|HTTP 9000| LLMApi
+    Release -->|HTTPS 8090| AgentStudio
+    AgentStudio -->|HTTP 5516 /s/mcp + user JWT| Release
+    AgentStudio -->|HTTP 9000| LLMApi
     LLMApi -->|HTTPS 443| Provider
-    Assistant -->|TCP 5432| PG
+    AgentStudio -->|TCP 5432| PG
     LLMApi -->|TCP 5432| PG
     LLMInit -->|TCP 5432| PG
-    Assistant -->|HTTPS 443 OIDC discovery/JWKS| IdP
+    AgentStudio -->|HTTPS 443 OIDC discovery/JWKS| IdP
     LLMApi -->|HTTPS 443 OIDC discovery/JWKS| IdP
     Release -->|HTTPS 443 OIDC endpoints| IdP
 ```
 
 Container-internal DNS aliases:
 
-Each service is also published under an `*.example.digital.ai.local` alias on the `ask-release-net` bridge (e.g. `release`, `release-assistant`, `llm-service-api`). These aliases let the components address each other by the same FQDN the public URL uses, which keeps TLS SNI/cert SAN chains and Release's `RELEASE_PUBLIC_URL` / `RELEASE_ASSISTANT_PUBLIC_URL` consistent for local-lab testing. The short `service` hostnames still work for plain HTTP inside the bridge.
+Each service is also published under an `*.example.digital.ai.local` alias on the `dai-agent-studio-net` bridge (e.g. `release`, `dai-agent-studio`, `llm-service-api`). These aliases let the components address each other by the same FQDN the public URL uses, which keeps TLS SNI/cert SAN chains and Release's `RELEASE_PUBLIC_URL` / `AGENT_STUDIO_PUBLIC_URL` consistent for local-lab testing. The short `service` hostnames still work for plain HTTP inside the bridge.
 
-Note: the MCP (Model Context Protocol) server is embedded inside Digital.ai Release at the `${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}` path. There is no separate MCP container in this stack; the Assistant connects directly to `${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT}` inside the bridge.
+Note: the MCP (Model Context Protocol) server is embedded inside Digital.ai Release at the `${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}` path. There is no separate MCP container in this stack; the Agent Studio connects directly to `${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT}` inside the bridge.
 
 ## 3) Required network flows
 
 | Source | Destination | Port | Protocol | Required for |
 |---|---|---:|---|---|
 | User browser | Digital.ai Release | 5516 | HTTPS | Release UI entry (direct) |
-| User browser | nginx ingress (only with `--profile with-nginx`) | 5443 | HTTPS | Single ingress for the Ask Release services that have a public vhost (Assistant, optionally Release / Keycloak) |
-| nginx ingress | Release / Assistant / Keycloak | 5516 / 8090 / 8080 | HTTP | vhost proxy to each backend that has a public vhost (only with `--profile with-nginx`) |
-| Release UI (browser context) | Release Assistant | 8090 | HTTPS | Chat requests (direct, when nginx is not in the path) |
-| Release Assistant | Digital.ai Release (embedded MCP) | 5516 (`/s/mcp`) | HTTP/HTTPS | Tool execution via the embedded MCP endpoint on the Release base URL |
-| Release Assistant | LLM Service API | 9000 | HTTP/HTTPS | Prompt/inference orchestration |
-| Release Assistant | PostgreSQL | 5432 | TCP | Conversations/session metadata (internal data zone) |
+| User browser | nginx ingress (only with `--profile with-nginx`) | 5443 | HTTPS | Single ingress for the Digital.ai Agent Studio services that have a public vhost (Agent Studio, optionally Release / Keycloak) |
+| nginx ingress | Release / Agent Studio / Keycloak | 5516 / 8090 / 8080 | HTTP | vhost proxy to each backend that has a public vhost (only with `--profile with-nginx`) |
+| Release UI (browser context) | Digital.ai Agent Studio | 8090 | HTTPS | Chat requests (direct, when nginx is not in the path) |
+| Digital.ai Agent Studio | Digital.ai Release (embedded MCP) | 5516 (`/s/mcp`) | HTTP/HTTPS | Tool execution via the embedded MCP endpoint on the Release base URL |
+| Digital.ai Agent Studio | LLM Service API | 9000 | HTTP/HTTPS | Prompt/inference orchestration |
+| Digital.ai Agent Studio | PostgreSQL | 5432 | TCP | Conversations/session metadata (internal data zone) |
 | LLM Service API | PostgreSQL | 5432 | TCP | Provider/tenant/model config (internal data zone) |
 | LLM Service DB Init | PostgreSQL | 5432 | TCP | Schema migrations + seed data (internal data zone) |
-| Release Assistant | OIDC provider | 443 | HTTPS | Token discovery/JWKS validation |
+| Digital.ai Agent Studio | OIDC provider | 443 | HTTPS | Token discovery/JWKS validation |
 | LLM Service API | OIDC provider | 443 | HTTPS | Token discovery/JWKS validation |
 | LLM Service API | LLM provider endpoint | 443 | HTTPS | Model inference |
 | User browser | OIDC provider | 443 | HTTPS | OIDC login redirect + token issuance |
 | Release (OIDC client) | OIDC provider | 443 | HTTPS | Authorization, token, JWKS, userinfo, logout |
-| Local Keycloak (optional `--profile with-keycloak`) | Container network `ask-release-net` | 8080, 9000 | HTTP | Internal IdP for Assistant/LLM/Release when running with local Keycloak |
+| Local Keycloak (optional `--profile with-keycloak`) | Container network `dai-agent-studio-net` | 8080, 9000 | HTTP | Internal IdP for Agent Studio/LLM/Release when running with local Keycloak |
 
 ## 4) Security model and RBAC enforcement
 
-- Ask Release does not replace Release authorization; it delegates authorization to Release APIs.
-- Release Assistant accepts user-authenticated chat requests and forwards user token context.
+- Digital.ai Agent Studio does not replace Release authorization; it delegates authorization to Release APIs.
+- Digital.ai Agent Studio accepts user-authenticated chat requests and forwards user token context.
 - The embedded MCP endpoint on Release calls Release API using the authenticated user token (not elevated service credentials).
 - Release enforces user permissions, so responses are scoped to what the user can already access.
-- If a user cannot view or modify an object directly in Release, Ask Release cannot expose or mutate it.
+- If a user cannot view or modify an object directly in Release, Digital.ai Agent Studio cannot expose or mutate it.
 
 Token flow:
 
 1. User authenticates to Release through OIDC.
-2. Release UI sends chat request to Assistant with user JWT.
-3. Assistant validates JWT against issuer/JWKS.
-4. Assistant calls the embedded MCP endpoint on Release with user context.
+2. Release UI sends chat request to Agent Studio with user JWT.
+3. Agent Studio validates JWT against issuer/JWKS.
+4. Agent Studio calls the embedded MCP endpoint on Release with user context.
 5. The Release image (embedded MCP) calls Release API with the same user security context.
 6. Release RBAC and permissions decide data visibility and action allow/deny.
 
 ## 5) Sizing guidelines
 
-Sizing depends on concurrent interactive users, peak parallel Ask Release requests, model/provider latency, and external integration latency. The values below are starting points, not hard limits. Validate in your environment and tune after observing production-like load.
+Sizing depends on concurrent interactive users, peak parallel Digital.ai Agent Studio requests, model/provider latency, and external integration latency. The values below are starting points, not hard limits. Validate in your environment and tune after observing production-like load.
 
 ### 5.1 Scope and assumptions
 
-- This sizing covers the Ask Release runtime components: release-assistant, llm-service-api, and PostgreSQL for assistant + llm-service data.
+- This sizing covers the Digital.ai Agent Studio runtime components: dai-agent-studio, llm-service-api, and PostgreSQL for agent-studio + llm-service data.
 - Digital.ai Release sizing is separate. The MCP endpoint is embedded in Release, so Release capacity must follow Digital.ai Release sizing guidance.
 - LLM inference compute is externalized to the LLM provider; local compute is primarily for orchestration, auth, and storage.
 - 1 interactive user typically generates bursty traffic (roughly 1 request every 20-40 seconds, not constant throughput).
@@ -161,15 +161,15 @@ Storage baseline includes primary data + WAL/headroom for growth. Backup/PITR st
 ### 5.3 Suggested component split (starting point)
 
 - Small:
-  - Assistant: 2 vCPU / 4-6 GiB
+  - Agent Studio: 2 vCPU / 4-6 GiB
   - LLM Service API: 2 vCPU / 6-8 GiB
   - PostgreSQL: 2-3 vCPU / 8 GiB / fast SSD
 - Medium:
-  - Assistant: 4 vCPU / 8-12 GiB
+  - Agent Studio: 4 vCPU / 8-12 GiB
   - LLM Service API: 4 vCPU / 12-16 GiB
   - PostgreSQL: 4 vCPU / 16 GiB / fast SSD
 - Large:
-  - Assistant: 8 vCPU / 16-24 GiB
+  - Agent Studio: 8 vCPU / 16-24 GiB
   - LLM Service API: 8 vCPU / 24-32 GiB
   - PostgreSQL: 8 vCPU / 32 GiB / provisioned IOPS SSD, backup + PITR
 
@@ -183,7 +183,7 @@ Storage baseline includes primary data + WAL/headroom for growth. Backup/PITR st
 
 - Default deployment model in this repository is single-host and not HA.
 - In single-host mode, scale up first (CPU/memory and DB tuning).
-- For HA/multi-host topologies, scale Assistant and LLM Service API horizontally first for burst handling.
+- For HA/multi-host topologies, scale Agent Studio and LLM Service API horizontally first for burst handling.
 - Replica guidance (for example, 2+ replicas behind a load balancer) applies to HA/multi-host designs, not the default single-host model in this repo.
 - The MCP endpoint is embedded inside Digital.ai Release; size Release itself per Digital.ai's Release sizing guidance (the embedded endpoint inherits Release's scale).
 - For large tier, use dedicated PostgreSQL infrastructure and tune connection limits and autovacuum.
@@ -195,7 +195,7 @@ Storage baseline includes primary data + WAL/headroom for growth. Backup/PITR st
   - `xebialabs/dai-release-assistant`
   - `xebialabs/llm-service-api`
   - `xebialabs/llm-service-dbinit`
-- **OIDC identity provider** (Okta, Microsoft Entra ID, Ping Identity, Auth0, or any compliant OIDC provider) with JWKS endpoint reachable from Assistant and LLM service. For the full IdP client setup walkthrough, see §8.3.
+- **OIDC identity provider** (Okta, Microsoft Entra ID, Ping Identity, Auth0, or any compliant OIDC provider) with JWKS endpoint reachable from Agent Studio and LLM service. For the full IdP client setup walkthrough, see §8.3.
 - **Digital.ai Release** instance reachable from the host running the CORE services on the HTTPS port (default `5516`). Minimum supported version: `26.1.5` (see §21). The optional `with-release` lab profile is documented in [test-lab/README.md §3](test-lab/README.md#3-local-digitalai-release--profile-with-release).
 - **PostgreSQL 14+** provisioned and reachable from the host running the CORE services. The optional `with-postgres` lab profile is documented in [test-lab/README.md §1](test-lab/README.md#1-overview). For the customer-managed Postgres production path, see §8.1.
 - LLM provider endpoint + credentials (or run the local LLM service via `--profile with-llm-service`)
@@ -205,18 +205,18 @@ Storage baseline includes primary data + WAL/headroom for growth. Backup/PITR st
 
 ```text
  .
-├── release-assistant/
+├── dai-agent-studio/
 │   ├── compose.yaml
 │   ├── config/
 │   │   └── release-ai-assistant-config.yaml       # mirrors k8s configmap; LLM endpoint + model are env-driven
 │   └── logs/                                       # runtime app logs (gitignored)
-├── docker-compose.yaml                             # CORE services (release-assistant, llm-service)
+├── docker-compose.yaml                             # CORE services (dai-agent-studio, llm-service)
 ├── docker-compose.override.yaml.example            # opt-in CORE hardening overlay (§10.5)
 ├── docker-compose.with-internal-ca.yaml            # opt-in internal-CA trust overlay (§28)
 ├── certs/                                           # CA trust material generated by install-internal-ca.sh (gitignored)
 │   ├── .gitkeep
 │   ├── README.md
-│   ├── cacerts.jks                                  # JDK truststore for release-assistant
+│   ├── cacerts.jks                                  # JDK truststore for dai-agent-studio
 │   └── ca-bundle.pem                                # OpenSSL bundle for llm-service-api
 ├── install-internal-ca.sh                           # one-shot CA installer (idempotent)
 ├── llm-service/
@@ -233,7 +233,7 @@ Storage baseline includes primary data + WAL/headroom for growth. Backup/PITR st
 │   │   ├── compose.yaml
 │   │   ├── nginx.conf                              # main config; upstreams + shared TLS settings; includes conf.d/*.conf
 │   │   ├── conf.d/
-│   │   │   ├── 01-assistant.conf                   # Assistant vhost (always)
+│   │   │   ├── 01-agent-studio.conf                   # Agent Studio vhost (always)
 │   │   │   ├── 04-release.conf                     # Digital.ai Release vhost (--profile with-release)
 │   │   │   └── 05-keycloak.conf                    # Keycloak vhost (--profile with-keycloak)
 │   │   ├── certs/                                  # TLS cert + key + JKS truststore + PEM bundle (gitignored)
@@ -241,8 +241,8 @@ Storage baseline includes primary data + WAL/headroom for growth. Backup/PITR st
 │   ├── postgres/                                   # opt-in local PostgreSQL (--profile with-postgres)
 │   │   ├── compose.yaml
 │   │   └── initdb/                                 # run once on first postgres startup
-│   │       ├── 01_create_users.sql                 # Assistant + LLM service roles
-│   │       ├── 02_create_databases.sql             # Assistant + LLM service databases
+│   │       ├── 01_create_users.sql                 # Agent Studio + LLM service roles
+│   │       ├── 02_create_databases.sql             # Agent Studio + LLM service databases
 │   │       ├── 03_create_release_users.sql         # optional Release roles (with --profile with-release)
 │   │       └── 04_create_release_databases.sql     # optional Release databases (with --profile with-release)
 │   ├── release/                                    # opt-in local Digital.ai Release (--profile with-release)
@@ -276,15 +276,15 @@ The local Release / Keycloak / PostgreSQL containers are optional and only enabl
 
 Deployment modes:
 
-For scenario-specific installation instructions, see §8.1/§8.2/§8.3 (production paths) and [test-lab/README.md §9-§10](test-lab/README.md#9-hybrid-scenario-on-prem-assistant--saas-llm) (hybrid / BYO-LLM scenarios).
+For scenario-specific installation instructions, see §8.1/§8.2/§8.3 (production paths) and [test-lab/README.md §9-§10](test-lab/README.md#9-hybrid-scenario-on-prem-agent-studio--saas-llm) (hybrid / BYO-LLM scenarios).
 
 For a guided local-lab install flow (HTTP, no nginx/TLS), see
 [test-lab/QUICK-START.md](test-lab/QUICK-START.md).
 
  | Mode | Command | Local LLM Service | Local Release | Reverse proxy |
  |---|---|---|---|---|
- | Default (production-like, external LLM service/DB/Release/IdP) | `docker compose --profile with-llm-service up -d llm-service-api release-assistant` (run `llm-service-dbinit` first) | Yes | No | No |
- | Core without local LLM | `docker compose up -d release-assistant` | No | No | No |
+ | Default (production-like, external LLM service/DB/Release/IdP) | `docker compose --profile with-llm-service up -d llm-service-api dai-agent-studio` (run `llm-service-dbinit` first) | Yes | No | No |
+ | Core without local LLM | `docker compose up -d dai-agent-studio` | No | No | No |
  | Full local lab (with TEST compose) | `docker compose -f docker-compose.yaml -f test-lab/docker-compose.yaml --profile with-release --profile with-postgres --profile with-llm-service up -d ...` (run `llm-service-dbinit` first) | Yes | Yes | No |
  | Production ingress (HTTPS) | place a corporate LB / WAF in front of the CORE services. The `with-nginx` profile is a lab-only convenience for the same pattern; see [test-lab/README.md §4-§5](test-lab/README.md#4-optional-reverse-proxy--profile-with-nginx) | optional | optional | optional (lab proxy) |
 
@@ -309,7 +309,7 @@ cp .env.base .env
 - `OIDC_ISSUER_URI`
 - `RELEASE_PUBLIC_URL`
 - `RELEASE_MCP_SERVER_ENDPOINT` (defaults to `/s/mcp`; override only if your Release image exposes the embedded MCP server at a different path)
-- `RELEASE_ASSISTANT_DB_URL_SUFFIX`, `RELEASE_ASSISTANT_DB_USERNAME`, `RELEASE_ASSISTANT_DB_PASSWORD` (defaults point at the local Postgres container)
+- `AGENT_STUDIO_DB_URL_SUFFIX`, `AGENT_STUDIO_DB_USERNAME`, `AGENT_STUDIO_DB_PASSWORD` (defaults point at the local Postgres container)
 
 `OIDC_JWK_SET_URI` and the local Release OIDC URIs (`RELEASE_OIDC_ISSUER`, `RELEASE_OIDC_{KEY_RETRIEVAL,ACCESS_TOKEN,USER_AUTHORIZATION,LOGOUT}_URI`) are derived from `OIDC_ISSUER_URI` by the per-service compose files. Override any of them only if your IdP uses a non-standard layout.
 
@@ -325,7 +325,7 @@ For default mode with local LLM (`docker compose --profile with-llm-service up .
 docker compose --project-directory . \
   --profile with-llm-service up llm-service-dbinit
 docker compose --project-directory . \
-  --profile with-llm-service up -d llm-service-api release-assistant
+  --profile with-llm-service up -d llm-service-api dai-agent-studio
 ```
 
 If your IdP / Release / LLM endpoints are signed by an internal corporate
@@ -337,7 +337,7 @@ command in this quick start (see §28).
 
 ```bash
 docker compose --project-directory . \
-  up -d release-assistant
+  up -d dai-agent-studio
 ```
 
 5. Optional local PostgreSQL for default mode (combines CORE + TEST compose):
@@ -351,7 +351,7 @@ docker compose --project-directory . \
   --profile with-postgres --profile with-llm-service up llm-service-dbinit
 docker compose --project-directory . \
   -f docker-compose.yaml -f test-lab/docker-compose.yaml \
-  --profile with-postgres --profile with-llm-service up -d llm-service-api release-assistant
+  --profile with-postgres --profile with-llm-service up -d llm-service-api dai-agent-studio
 ```
 
 For lab-only stacks (local Digital.ai Release, local Keycloak, optional nginx reverse proxy), full local lab recipes, the BYO-LLM and Hybrid install scenarios, lab setup recipes, and test-stack troubleshooting, see [test-lab/README.md](test-lab/README.md).
@@ -368,7 +368,7 @@ For lab-only stacks (local Digital.ai Release, local Keycloak, optional nginx re
 | `--profile with-release` | Local Digital.ai Release container (uses `test-lab/release/conf/` bind mount + HOCON template) | [§3](test-lab/README.md#3-local-digitalai-release--profile-with-release) |
 | `--profile with-postgres` | Local PostgreSQL 18 for non-production / PoC runs | (see [test-lab/README.md §1](test-lab/README.md#1-overview) and §8 recipes) |
 | `--profile with-nginx` | Optional nginx reverse proxy terminating TLS in front of the public-facing vhosts | [§4](test-lab/README.md#4-optional-reverse-proxy--profile-with-nginx), [§5](test-lab/README.md#5-reverse-proxy--https-ingress-production-grade-nginx) |
-| (Hybrid / BYO-LLM) | On-Prem Assistant + SaaS LLM, or customer-managed local LLM Service | [§9](test-lab/README.md#9-hybrid-scenario-on-prem-assistant--saas-llm), [§10](test-lab/README.md#10-byo-llm-scenario-llm-service-self-hosted) |
+| (Hybrid / BYO-LLM) | On-Prem Agent Studio + SaaS LLM, or customer-managed local LLM Service | [§9](test-lab/README.md#9-hybrid-scenario-on-prem-agent-studio--saas-llm), [§10](test-lab/README.md#10-byo-llm-scenario-llm-service-self-hosted) |
 | (Lab setup recipes) | 6 copy/paste workflows covering each combination of profiles | [§8](test-lab/README.md#8-lab-setup-recipes) |
 | (Lab troubleshooting) | nginx-cert, external-network-flag, chown-permission-denied | [§13](test-lab/README.md#13-lab-troubleshooting) |
 
@@ -379,7 +379,7 @@ with the local Release), see
 [test-lab/README.md §7](test-lab/README.md#7-common-operations-on-the-lab-stack).
 
 
-- PostgreSQL consolidation is supported: customers can host Assistant and LLM service data on the same PostgreSQL server using separate databases/schemas.
+- PostgreSQL consolidation is supported: customers can host Agent Studio and LLM service data on the same PostgreSQL server using separate databases/schemas.
 
 ### 8.1 Install scenario: External (customer-managed) PostgreSQL
 
@@ -393,22 +393,22 @@ with the local Release), see
 
 ```mermaid
 flowchart LR
-    Assistant[release-assistant] --> Postgres[(customer-managed PostgreSQL<br/>RDS / Aurora / Azure / on-prem<br/>dbs: dai_assistant, dai_llm)]
+    AgentStudio[dai-agent-studio] --> Postgres[(customer-managed PostgreSQL<br/>RDS / Aurora / Azure / on-prem<br/>dbs: dai_agent_studio, dai_llm)]
     LlmApi[llm-service-api] --> Postgres
 ```
 
-Both the Assistant and the LLM service connect to the same Postgres
-server but use separate databases (`dai_assistant` and `dai_llm`) with
+Both the Agent Studio and the LLM service connect to the same Postgres
+server but use separate databases (`dai_agent_studio` and `dai_llm`) with
 separate users. There is no separate MCP service in this stack; the
-Assistant talks to Release (which holds the embedded MCP endpoint)
+Agent Studio talks to Release (which holds the embedded MCP endpoint)
 using the user's bearer token.
 
 #### 8.1.2 Prerequisites
 
 - PostgreSQL 14 or later reachable from the host running the CORE
   services.
-- A database user `dai_assistant` with login and CRUD rights on a
-  database named `dai_assistant`.
+- A database user `dai_agent_studio` with login and CRUD rights on a
+  database named `dai_agent_studio`.
 - A database user `dai_llm` with login and CRUD rights on a database
   named `dai_llm`.
 - (Optional, recommended) TLS for the Postgres connection. The
@@ -425,16 +425,16 @@ the placeholder values.
 
 ```sql
 -- Create roles (login users). Replace the placeholders.
-CREATE USER dai_assistant WITH PASSWORD '<strong-password-1>';
+CREATE USER dai_agent_studio WITH PASSWORD '<strong-password-1>';
 CREATE USER dai_llm        WITH PASSWORD '<strong-password-2>';
 
 -- Create databases owned by their respective users.
-CREATE DATABASE dai_assistant OWNER dai_assistant ENCODING 'UTF8';
+CREATE DATABASE dai_agent_studio OWNER dai_agent_studio ENCODING 'UTF8';
 CREATE DATABASE dai_llm        OWNER dai_llm        ENCODING 'UTF8';
 
--- The Assistant user needs CRUD on its database. The `public` schema
--- is the default; the Assistant creates its tables there.
-GRANT ALL PRIVILEGES ON DATABASE dai_assistant TO dai_assistant;
+-- The Agent Studio user needs CRUD on its database. The `public` schema
+-- is the default; the Agent Studio creates its tables there.
+GRANT ALL PRIVILEGES ON DATABASE dai_agent_studio TO dai_agent_studio;
 GRANT ALL PRIVILEGES ON DATABASE dai_llm        TO dai_llm;
 
 -- The LLM service uses Alembic for migrations; the user needs full
@@ -445,9 +445,9 @@ GRANT ALL PRIVILEGES ON DATABASE dai_llm        TO dai_llm;
 
 For stricter production hardening, replace `GRANT ALL PRIVILEGES ON
 DATABASE` with schema-level grants (e.g.
-`GRANT USAGE, CREATE ON SCHEMA public TO dai_assistant;` +
+`GRANT USAGE, CREATE ON SCHEMA public TO dai_agent_studio;` +
 `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public
-TO dai_assistant;`). The LLM service's `llm-service-dbinit` image will
+TO dai_agent_studio;`). The LLM service's `llm-service-dbinit` image will
 create new tables in the `public` schema and may also create additional
 schemas (`common`, `tenant_default`) depending on the version; verify
 with `\\dn` after the first dbinit run.
@@ -459,9 +459,9 @@ with `\\dn` after the first dbinit run.
 POSTGRES_HOSTNAME=mypostgres.corp.example.com
 POSTGRES_PORT=5432
 
-# Assistant DB credentials
-RELEASE_ASSISTANT_DB_USERNAME=dai_assistant
-RELEASE_ASSISTANT_DB_PASSWORD=<strong-password-1>
+# Agent Studio DB credentials
+AGENT_STUDIO_DB_USERNAME=dai_agent_studio
+AGENT_STUDIO_DB_PASSWORD=<strong-password-1>
 
 # LLM DB credentials
 LLM_DB_USERNAME=dai_llm
@@ -476,11 +476,11 @@ LLM_DB_PASSWORD=<strong-password-2>
 # - verify-full : encrypt, validate CA chain + hostname match
 #
 # Example for verify-full with a corporate CA:
-# RELEASE_ASSISTANT_DB_URL_SUFFIX=postgresql://${POSTGRES_HOSTNAME}:${POSTGRES_PORT}/dai_assistant?sslmode=verify-full
+# AGENT_STUDIO_DB_URL_SUFFIX=postgresql://${POSTGRES_HOSTNAME}:${POSTGRES_PORT}/dai_agent_studio?sslmode=verify-full
 ```
 
-DB URL defaults: `release-assistant/compose.yaml` builds
-`DB_URL_SUFFIX=postgresql://${POSTGRES_HOSTNAME}:${POSTGRES_PORT}/dai_assistant`
+DB URL defaults: `dai-agent-studio/compose.yaml` builds
+`DB_URL_SUFFIX=postgresql://${POSTGRES_HOSTNAME}:${POSTGRES_PORT}/dai_agent_studio`
 from the env vars above. The LLM service uses
 `DAI_DB_SERVER=${LLM_DB_HOST:-${POSTGRES_HOSTNAME}}` and
 `DAI_DB_PORT=${LLM_DB_PORT:-${POSTGRES_PORT}}`. Override `LLM_DB_HOST`
@@ -495,16 +495,16 @@ docker compose -f docker-compose.yaml \
   --profile with-llm-service \
   up llm-service-dbinit
 
-# 2) Start the CORE services. The Assistant creates its DB schema
+# 2) Start the CORE services. The Agent Studio creates its DB schema
 # automatically on first connect (Spring Boot + Flyway/Liquibase; the
 # image handles this).
 docker compose -f docker-compose.yaml \
   --profile with-llm-service \
-  up -d llm-service-api release-assistant
+  up -d llm-service-api dai-agent-studio
 ```
 
-The Assistant's first start performs its own schema migration; do not
-skip this step. The LLM service API does not touch the Assistant's schema.
+The Agent Studio's first start performs its own schema migration; do not
+skip this step. The LLM service API does not touch the Agent Studio's schema.
 
 #### 8.1.6 PITR / backup
 
@@ -519,10 +519,10 @@ be rerun after a PITR restore to bring the LLM DB schema forward
 | Symptom | Likely cause | First checks |
 |---|---|---|
 | `Connection refused` on startup | Postgres host unreachable from the CORE host | `nc -zv ${POSTGRES_HOSTNAME} ${POSTGRES_PORT}`; check firewall / security group |
-| `password authentication failed` | Wrong `RELEASE_ASSISTANT_DB_PASSWORD` / `LLM_DB_PASSWORD` | `psql -h ${POSTGRES_HOSTNAME} -U dai_assistant -d dai_assistant` from the host |
-| `permission denied for schema public` | DB user missing CREATE on the schema | `GRANT CREATE ON SCHEMA public TO dai_assistant;` |
+| `password authentication failed` | Wrong `AGENT_STUDIO_DB_PASSWORD` / `LLM_DB_PASSWORD` | `psql -h ${POSTGRES_HOSTNAME} -U dai_agent_studio -d dai_agent_studio` from the host |
+| `permission denied for schema public` | DB user missing CREATE on the schema | `GRANT CREATE ON SCHEMA public TO dai_agent_studio;` |
 | `sslmode=verify-full` fails with `certificate verify failed` | Corporate CA not in `certs/ca-bundle.pem` | §28 install procedure; verify with `psql "sslmode=verify-full host=... user=..."` |
-| `relation "flyway_schema_history" does not exist` (assistant) | Assistant DB is empty on first start; this is normal | The image creates the table on first start. If the error persists, the DB user lacks CREATE |
+| `relation "flyway_schema_history" does not exist` (agent-studio) | Agent Studio DB is empty on first start; this is normal | The image creates the table on first start. If the error persists, the DB user lacks CREATE |
 
 ### 8.2 Install scenario: External (customer-managed) Digital.ai Release
 
@@ -534,13 +534,13 @@ be rerun after a PITR restore to bring the LLM DB schema forward
 
 ```mermaid
 flowchart LR
-    Assistant[release-assistant] --> Release[customer-managed Digital.ai Release<br/>existing on-prem or hosted deployment<br/>min version: 26.1.5<br/>embedded MCP at /s/mcp]
+    AgentStudio[dai-agent-studio] --> Release[customer-managed Digital.ai Release<br/>existing on-prem or hosted deployment<br/>min version: 26.1.5<br/>embedded MCP at /s/mcp]
     LlmApi[llm-service-api]
 ```
 
-The Assistant talks to the embedded MCP endpoint on Release (at
+The Agent Studio talks to the embedded MCP endpoint on Release (at
 `${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}`) using
-the user's bearer token (forwarded from the Assistant). The LLM
+the user's bearer token (forwarded from the Agent Studio). The LLM
 service does not talk to Release directly.
 
 #### 8.2.2 Prerequisites
@@ -549,7 +549,7 @@ service does not talk to Release directly.
 - A valid Release license (server-locked or license server).
 - An OIDC client set up on the customer Release (see §8.3 for the
   OIDC client setup walkthrough; the Release OIDC config mirrors the
-  Assistant's OIDC config).
+  Agent Studio's OIDC config).
 - Reachable from the host running the CORE services on the Release
   HTTPS port (default `5516`).
 - (Optional, recommended) The operator's CA chain installed via §28
@@ -563,8 +563,8 @@ service does not talk to Release directly.
 # load balancer / TLS terminator.
 RELEASE_PUBLIC_URL=https://release.corp.example.com:5516
 
-# Public Assistant URL (drives the assistant-url config and OIDC config).
-RELEASE_ASSISTANT_PUBLIC_URL=https://assistant.corp.example.com:8090
+# Public Agent Studio URL (drives the assistant-url config and OIDC config).
+AGENT_STUDIO_PUBLIC_URL=https://agent-studio.corp.example.com:8090
 ```
 
 If the customer's Release is reachable over a private hostname that
@@ -575,15 +575,15 @@ the public `release.corp.example.com`), set:
 RELEASE_PUBLIC_URL=https://release.corp.example.com:5516   # browser / OIDC redirect
 ```
 
-The Assistant picks up `RELEASE_BASE_URL` from `RELEASE_PUBLIC_URL`
+The Agent Studio picks up `RELEASE_BASE_URL` from `RELEASE_PUBLIC_URL`
 (which is also the base URL of the embedded MCP endpoint at
 `${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}`); the
-Assistant's CORS allowed origin comes from `RELEASE_PUBLIC_URL`.
+Agent Studio's CORS allowed origin comes from `RELEASE_PUBLIC_URL`.
 
 #### 8.2.4 OIDC client config
 
 The customer Release must be configured to trust the same OIDC
-issuer as the Assistant. See §8.3.2 for the IdP-agnostic setup
+issuer as the Agent Studio. See §8.3.2 for the IdP-agnostic setup
 (Standard flow, Standard token exchange, valid redirect URIs,
 Audience mapper). The Release-specific extras are:
 
@@ -591,7 +591,7 @@ Audience mapper). The Release-specific extras are:
   in the IdP with **Standard flow enabled**, the **valid redirect
   URI** `https://<release-public-fqdn>/oidc-login`, the same
   `dai-svc` scope, and the same audience (`OAUTH2_TOKEN_CLIENT_ID`
-  — included via the `Client Audience` mapper on the Assistant
+  — included via the `Client Audience` mapper on the Agent Studio
   client per §8.3.2).
 - The Release must be configured to accept bearer tokens from the
   IdP for API access. In Release's `xl-release.conf` or admin UI,
@@ -602,7 +602,7 @@ Audience mapper). The Release-specific extras are:
 ```bash
 docker compose -f docker-compose.yaml \
   --profile with-llm-service \
-  up -d llm-service-api release-assistant
+  up -d llm-service-api dai-agent-studio
 ```
 
 There is no `with-release` profile in this scenario; Release is not
@@ -613,19 +613,19 @@ started by the compose stack.
 After the CORE services are up:
 
 ```bash
-# 1) The Assistant can reach the Release (and its embedded MCP endpoint)
-docker compose -f docker-compose.yaml exec release-assistant \
+# 1) The Agent Studio can reach the Release (and its embedded MCP endpoint)
+docker compose -f docker-compose.yaml exec dai-agent-studio \
   curl -fS ${RELEASE_PUBLIC_URL}/login
-docker compose -f docker-compose.yaml exec release-assistant \
+docker compose -f docker-compose.yaml exec dai-agent-studio \
   curl -fS "${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}"
 
 # 2) End-to-end: log in to the Release UI, send a chat message that
 #    triggers a Release tool call (e.g. "list the first 5 templates
 #    in folder /Templates"). Verify the tool call succeeds in
-#    the assistant logs.
+#    the agent-studio logs.
 ```
 
-If the Assistant cannot reach the embedded MCP endpoint, check the
+If the Agent Studio cannot reach the embedded MCP endpoint, check the
 `RELEASE_PUBLIC_URL` host/port and `RELEASE_MCP_SERVER_ENDPOINT`
 (default `/s/mcp`). If the chat fails with auth errors, verify the
 OIDC client config (§8.3) and that the user's bearer token has the
@@ -643,28 +643,28 @@ OIDC client config (§8.3) and that the user's bearer token has the
 
 ```mermaid
 flowchart LR
-    Assistant[release-assistant] -->|OIDC discovery + JWKS + userinfo| IdP[enterprise OIDC IdP<br/>Okta / Entra / Ping / Auth0 / ...]
-    LlmApi[llm-service-api] -->|OIDC discovery + JWKS + userinfo| IdP
+    AgentStudio[dai-agent-studio] -->|OIDC discovery + JWKS| IdP[enterprise OIDC IdP<br/>Okta / Entra / Ping / Auth0 / ...]
+    LlmApi[llm-service-api] -->|OIDC discovery + JWKS| IdP
 ```
 
-The Assistant and LLM service validate bearer tokens from the same IdP.
-Release (which hosts the embedded MCP endpoint the Assistant talks to)
+The Agent Studio and LLM service validate bearer tokens from the same IdP.
+Release (which hosts the embedded MCP endpoint the Agent Studio talks to)
 performs its own OIDC validation against the same IdP via the
 `RELEASE_OIDC_*` env vars on the in-stack or customer-managed Release
 container (see §8.2 and test-lab/README.md §3). The `dai-svc` scope
-(or audience) gates access to the Assistant.
+(or audience) gates access to the Agent Studio.
 
 #### 8.3.2 OIDC client setup (IdP-agnostic)
 
-The Ask Release stack needs **two** OIDC client registrations in the
+The Digital.ai Agent Studio stack needs **two** OIDC client registrations in the
 enterprise IdP — one for the **Release** instance and one for the
-**Ask Release Assistant**. Both must be configured as below. The
+**Ask Release** client (the one Agent Studio uses). Both must be configured as below. They may also be one shared client that carries both sets of settings, as in the lab Keycloak realm (`xl-release`). The
 specific IdP navigation (Keycloak "Capabilities" tab, Okta
 "Allowed Clients" settings, etc.) varies by vendor; the conceptual
 settings are the same.
 
 **On the Release client registration** (the one Release uses to
-authenticate users and that the Assistant exchanges user tokens
+authenticate users and that the Agent Studio exchanges user tokens
 against):
 
 | Setting | Value |
@@ -679,7 +679,7 @@ against):
 | Access token lifetime | 30-60 min |
 | Refresh token lifetime | 8-24 hours |
 
-**On the Assistant client registration** (the one the Assistant
+**On the Agent Studio client registration** (the one the Agent Studio
 registers as `OAUTH2_TOKEN_CLIENT_ID`, used to exchange the user JWT
 for a service-account token it forwards to the embedded MCP endpoint
 on Release):
@@ -688,20 +688,21 @@ on Release):
 |---|---|
 | Client type | Confidential |
 | **Standard flow** | **Enabled** |
-| **Standard token exchange** | **Enabled** (`urn:ietf:params:oauth:grant-type:token-exchange`). Without this, the Assistant's token-exchange request is rejected by the IdP and the embedded MCP endpoint gets no usable token. |
-| Post-logout redirect URI | `https://<assistant-public-fqdn>` |
+| **Standard token exchange** | **Enabled** (`urn:ietf:params:oauth:grant-type:token-exchange`). Without this, the Agent Studio's token-exchange request is rejected by the IdP and the embedded MCP endpoint gets no usable token. |
+| **Valid redirect URIs** | `https://<agent-studio-public-fqdn>/login/oauth2/code/ui-auth-server` (Spring Security `redirect-uri` for the `ui-auth-server` registration; a `/login/oauth2/code/*` wildcard also works) |
+| Post-logout redirect URI | `https://<agent-studio-public-fqdn>` |
 | Grant types | `authorization_code`, `client_credentials` (for service-to-service), `refresh_token` |
-| Scopes | `openid`, `dai-svc` |
+| Scopes | `openid`, `dai-svc`. The Agent Studio UI login always requests `dai-svc` (fixed in `release-ai-assistant-config.yaml`); `OAUTH2_SCOPES` only sets the scopes of the token-exchange request. The lab realm has no `dai-svc` scope (it defines `dai:global` and `dai.llm:admin`), so `OAUTH2_SCOPES="openid"` is used there. |
 | Token type | JWT (RS256-signed) |
 | ID token lifetime | 5-15 min (short-lived) |
-| Access token lifetime | **30** minutes (30 min is the Ask Release default; align with your security policy) |
+| Access token lifetime | **30** minutes recommended (align with your security policy). The lab realm does not override the Keycloak default of 5 minutes. |
 | Refresh token lifetime | 8-24 hours |
 
-**Mappers (on the Assistant client):**
+**Mappers (on the Agent Studio client):**
 
 Add an **Audience** mapper so the exchanged token carries the
 Release client ID in the `aud` claim. Without it, the exchanged
-token only carries the Assistant's own client ID as audience, and
+token only carries the Agent Studio's own client ID as audience, and
 the LLM service / embedded MCP endpoint reject it with an
 audience-validation error.
 
@@ -711,7 +712,7 @@ audience-validation error.
 | **Mapper type** | `Audience` |
 | **Included Client Audience** | the **client ID** of the Release registration above — the value of `RELEASE_OIDC_CLIENT_ID` (or `OAUTH2_TOKEN_CLIENT_ID` if you reuse the same client) |
 
-Note the `client_id` and `client_secret` of the Assistant
+Note the `client_id` and `client_secret` of the Agent Studio
 registration — these become `OAUTH2_TOKEN_CLIENT_ID` and
 `OAUTH2_TOKEN_CLIENT_SECRET` in `.env`. The Release registration's
 `client_id` becomes `RELEASE_OIDC_CLIENT_ID` (defaults to
@@ -723,7 +724,7 @@ registration — these become `OAUTH2_TOKEN_CLIENT_ID` and
 # IdP issuer (use the value from your IdP's discovery doc)
 OIDC_ISSUER_URI=https://<idp-issuer>
 
-# Assistant's confidential client credentials
+# Agent Studio's confidential client credentials
 OAUTH2_TOKEN_CLIENT_ID=<client-id>
 OAUTH2_TOKEN_CLIENT_SECRET=<client-secret>
 
@@ -734,7 +735,7 @@ OAUTH2_SCOPES="openid,dai-svc"
 # your IdP uses a non-standard layout)
 OIDC_JWK_SET_URI=${OIDC_ISSUER_URI}/<jwks-path>
 
-# LLM service OIDC config (must match the Assistant's IdP)
+# LLM service OIDC config (must match the Agent Studio's IdP)
 DAI_AUTH_ISSUER_PATTERN=${OIDC_ISSUER_URI}
 ```
 
@@ -746,7 +747,7 @@ If the enterprise IdP uses a CA chain that is not in the JDK or
 ```bash
 docker compose -f docker-compose.yaml \
   --profile with-llm-service \
-  up -d llm-service-api release-assistant
+  up -d llm-service-api dai-agent-studio
 ```
 
 There is no `with-keycloak` profile in this scenario; the in-stack
@@ -762,13 +763,13 @@ curl -fS ${OIDC_ISSUER_URI}/.well-known/openid-configuration | jq .
 curl -fS ${OIDC_JWK_SET_URI} | jq '.keys | length'
 
 # 3) Each CORE service can reach the IdP
-docker compose -f docker-compose.yaml exec release-assistant \
+docker compose -f docker-compose.yaml exec dai-agent-studio \
   curl -fS ${OIDC_ISSUER_URI}/.well-known/openid-configuration
 docker compose -f docker-compose.yaml exec llm-service-api \
   curl -fS ${OIDC_ISSUER_URI}/.well-known/openid-configuration
 
 # 4) End-to-end: log in to the Release UI, verify the user is
-#    authenticated and the Assistant chat is functional.
+#    authenticated and the Agent Studio chat is functional.
 ```
 
 If JWKS fetch fails with `unable to get local issuer certificate`,
@@ -781,7 +782,7 @@ included in the access token (decode at jwt.io).
 All commands below assume `.env` (your customised copy of `.env.base`)
 is present in the project root. Compose reads it implicitly - no
 `--env-file` flag is needed. These commands operate on the CORE
-services only (release-assistant, llm-service). For
+services only (dai-agent-studio, llm-service). For
 lab-stack variants that include the local Digital.ai Release, see
 [test-lab/README.md §7](test-lab/README.md#7-common-operations-on-the-lab-stack).
 
@@ -796,13 +797,13 @@ docker compose ps
 Default CORE stack (with local LLM service):
 
 ```bash
-docker compose logs -f llm-service-api release-assistant
+docker compose logs -f llm-service-api dai-agent-studio
 ```
 
 CORE only (no local LLM service):
 
 ```bash
-docker compose logs -f release-assistant
+docker compose logs -f dai-agent-studio
 ```
 
 #### 8.4.3 Restart services
@@ -810,19 +811,19 @@ docker compose logs -f release-assistant
 Default CORE stack:
 
 ```bash
-docker compose restart llm-service-api release-assistant
+docker compose restart llm-service-api dai-agent-studio
 ```
 
 CORE only:
 
 ```bash
-docker compose restart release-assistant
+docker compose restart dai-agent-studio
 ```
 
 #### 8.4.4 Pull images
 
 ```bash
-docker compose pull llm-service-api release-assistant llm-service-dbinit
+docker compose pull llm-service-api dai-agent-studio llm-service-dbinit
 ```
 
 #### 8.4.5 Run LLM service DB init (one-shot)
@@ -839,17 +840,17 @@ docker compose down --remove-orphans
 
 #### 8.4.7 Health checks
 
-Default CORE stack (Assistant + local LLM service):
+Default CORE stack (Agent Studio + local LLM service):
 
 ```bash
-curl -fsS "http://localhost:${ASSISTANT_PORT:-8090}/actuator/health/liveness" && echo " - assistant ok"
+curl -fsS "http://localhost:${AGENT_STUDIO_PORT:-8090}/actuator/health/liveness" && echo " - agent-studio ok"
 curl -fsS "http://localhost:${LLM_SERVICE_PORT:-9000}/llm/utility/ping" && echo " - llm-service ok"
 ```
 
 CORE only (no local LLM service):
 
 ```bash
-curl -fsS "http://localhost:${ASSISTANT_PORT:-8090}/actuator/health/liveness" && echo " - assistant ok"
+curl -fsS "http://localhost:${AGENT_STUDIO_PORT:-8090}/actuator/health/liveness" && echo " - agent-studio ok"
 ```
 
 The `${VAR:-default}` shell substitution lets the curl commands run
@@ -858,35 +859,35 @@ when not exported.
 
 ## 9) Health and verification
 
-- Assistant liveness: `http://<assistant-host>:8090/actuator/health/liveness`
+- Agent Studio liveness: `http://<agent-studio-host>:8090/actuator/health/liveness`
 - LLM service ping (when local LLM mode enabled): `http://<llm-host>:9000/llm/utility/ping`
 - Embedded MCP health: the same Release liveness endpoint - the embedded MCP shares the Release image's HTTP listener on port 5516
 
 Suggested checks:
 
-1. Curl assistant endpoint (plus llm endpoint in local LLM mode).
-2. Send Ask Release test prompt in Release UI.
+1. Curl agent-studio endpoint (plus llm endpoint in local LLM mode).
+2. Send Digital.ai Agent Studio test prompt in Release UI.
 3. Confirm prompt produces Release-scoped data for user.
 
 Or run the bundled health-check sequences (see [Common operations (CORE)](#common-operations-core)):
 
 ```bash
-# Default stack (Assistant + local LLM service)
-curl -fsS "http://localhost:${ASSISTANT_PORT:-8090}/actuator/health/liveness" && echo " - assistant ok"
+# Default stack (Agent Studio + local LLM service)
+curl -fsS "http://localhost:${AGENT_STUDIO_PORT:-8090}/actuator/health/liveness" && echo " - agent-studio ok"
 curl -fsS "http://localhost:${LLM_SERVICE_PORT:-9000}/llm/utility/ping" && echo " - llm-service ok"
 
 # Core only (no local LLM service)
-curl -fsS "http://localhost:${ASSISTANT_PORT:-8090}/actuator/health/liveness" && echo " - assistant ok"
+curl -fsS "http://localhost:${AGENT_STUDIO_PORT:-8090}/actuator/health/liveness" && echo " - agent-studio ok"
 
 # Full local stack (also includes optional local Release)
-curl -fsS "http://localhost:${ASSISTANT_PORT:-8090}/actuator/health/liveness" && echo " - assistant ok"
+curl -fsS "http://localhost:${AGENT_STUDIO_PORT:-8090}/actuator/health/liveness" && echo " - agent-studio ok"
 curl -fsS "http://localhost:${LLM_SERVICE_PORT:-9000}/llm/utility/ping" && echo " - llm-service ok"
 curl -fsS "http://localhost:${RELEASE_HTTP_PORT:-5516}/s/actuator/health/liveness" && echo " - release ok"
 ```
 
 ## 10) Secure connectivity guidance for enterprises
 
-- Terminate TLS at ingress/LB for Assistant and LLM Service API.
+- Terminate TLS at ingress/LB for Agent Studio and LLM Service API.
 - Use internal PKI certs and trust bundles in containers when TLS inspection/proxying is enabled.
 - Restrict east-west traffic by firewall/security groups to exact flows in section 3.
 - Use allowlist egress from LLM Service API only to required LLM provider domains.
@@ -898,10 +899,10 @@ curl -fsS "http://localhost:${RELEASE_HTTP_PORT:-5516}/s/actuator/health/livenes
 > **Keycloak-specific implementation.** The IdP-agnostic requirements
 > (Standard flow, Standard token exchange, valid redirect URIs,
 > Audience mapper) are in §8.3.2. This section is the Keycloak
-> navigation to satisfy those requirements on the Assistant client
+> navigation to satisfy those requirements on the Agent Studio client
 > registration.
 
-The Assistant uses the OAuth2 **token-exchange** grant
+The Agent Studio uses the OAuth2 **token-exchange** grant
 (`urn:ietf:params:oauth:grant-type:token-exchange`) to swap a user JWT
 for a service-account token it forwards to the embedded MCP endpoint
 on Release, which then re-exchanges it for a user-scoped Release API
@@ -911,17 +912,19 @@ token. For this chain to succeed, the IdP client identified by
 **On the client matching `OAUTH2_TOKEN_CLIENT_ID`:**
 
 1. **Settings** tab -> **Valid redirect URIs**: add
-   `https://<assistant-public-fqdn>/login/oauth2/code/*` (Spring
-   Security default).
+   `https://<agent-studio-public-fqdn>/login/oauth2/code/ui-auth-server`
+   (Spring Security redirect for the `ui-auth-server` registration; a
+   `/login/oauth2/code/*` wildcard also works).
 2. **Capabilities** tab -> enable **Standard flow** (required for
    the browser login redirect).
 3. **Capabilities** tab -> enable **Standard token exchange**.
-   - Without this, the Assistant's token-exchange request is
+   - Without this, the Agent Studio's token-exchange request is
      rejected by the IdP and the embedded MCP endpoint gets no
      usable token.
 4. **Access token lifespan** -> set to **30** (minutes).
    - Controls how long the exchanged token remains valid. 30 min is
-     the Ask Release default; align with your security policy.
+     the recommended value (the lab realm keeps the Keycloak default
+     of 5 min); align with your security policy.
      Shorter = less blast radius on leak; longer = fewer re-auth
      prompts.
 5. **Mappers** tab -> **Add mapper**:
@@ -934,25 +937,27 @@ token. For this chain to succeed, the IdP client identified by
 
    The mapper appends the Release client ID to the `aud` claim of
    exchanged tokens. Without it, the exchanged token only carries
-   the Assistant's own client ID as audience, and the LLM service /
+   the Agent Studio's own client ID as audience, and the LLM service /
    embedded MCP endpoint reject it with an audience-validation error.
 
-**On the Release client registration** (the `xl-release` client in
-the local Keycloak realm), repeat the same configuration:
+**On the Release client registration** (in the local Keycloak realm the
+`xl-release` client is shared by Release and the Agent Studio, so it
+already carries both apps' redirect URIs and token exchange). If you use
+a separate Release client, configure it as follows:
 
 1. **Settings** tab -> **Valid redirect URIs**: add
    `https://<release-public-fqdn>/oidc-login` (matches
    `${RELEASE_OIDC_REDIRECT_URI}`).
 2. **Capabilities** tab -> enable **Standard flow**.
 3. **Capabilities** tab -> **Standard token exchange** is **not**
-   required on the Release client (the Assistant exchanges tokens;
+   required on a separate Release client (the Agent Studio exchanges tokens;
    Release only consumes the resulting access token).
 
 **Verify after saving:**
 
 ```bash
-# Decode the access token returned by the Assistant and confirm the aud claim contains
-# both the Assistant client ID and RELEASE_OIDC_CLIENT_ID
+# Decode the access token returned by the Agent Studio and confirm the aud claim contains
+# both the Agent Studio client ID and RELEASE_OIDC_CLIENT_ID
 TOKEN=$(curl -s -u "$OAUTH2_TOKEN_CLIENT_ID:$OAUTH2_TOKEN_CLIENT_SECRET" \
     -d "grant_type=urn:ietf:params:oauth:grant-type:token-exchange" \
     -d "subject_token=<user-jwt>" \
@@ -972,10 +977,10 @@ on the client.
 
 ### 10.1 Authentication and audience validation notes
 
-- Expected token chain: user -> Release UI -> Assistant -> embedded MCP endpoint on Release -> Release API.
-- The Assistant and LLM service derive their OIDC issuer from `OIDC_ISSUER_URI`; Release derives its own via `RELEASE_OIDC_ISSUER` (defaults to `OIDC_ISSUER_URI`). JWKS URIs are derived automatically.
-- Assistant uses `OIDC_ISSUER_URI` as Spring Security resource-server issuer-uri to validate inbound tokens.
-- LLM service validates JWT audience based on OIDC metadata; required audience is `dai-svc`.
+- Expected token chain: user -> Release UI -> Agent Studio -> embedded MCP endpoint on Release -> Release API.
+- The Agent Studio and LLM service derive their OIDC issuer from `OIDC_ISSUER_URI`; Release derives its own via `RELEASE_OIDC_ISSUER` (defaults to `OIDC_ISSUER_URI`). JWKS URIs are derived automatically.
+- Agent Studio uses `OIDC_ISSUER_URI` as Spring Security resource-server issuer-uri to validate inbound tokens.
+- LLM service validates the token issuer against `DAI_AUTH_ISSUER_PATTERN` (no default; set it to `OIDC_ISSUER_URI`) and the JWT audience based on OIDC metadata. The `dai-svc` scope must be present in the token.
 - The embedded MCP endpoint on Release is reached at `${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}`; auth is handled by the Release image's existing OIDC chain (same `RELEASE_OIDC_*` vars).
 - For production hardening, use strict issuer matching and avoid wildcard issuer regexes.
 
@@ -992,11 +997,11 @@ Treat these as secrets and source them from a secret manager:
 
 ### 10.3 Data boundary summary for security reviews
 
-- Identity and authorization data: JWT/JWKS/OIDC metadata between Assistant/LLM service and IdP.
+- Identity and authorization data: JWT/JWKS/OIDC metadata between Agent Studio/LLM service and IdP.
 - Release business data: fetched by the embedded MCP endpoint on Release using user token scope.
-- Prompt/response data: Assistant <-> LLM service <-> provider endpoint.
+- Prompt/response data: Agent Studio <-> LLM service <-> provider endpoint.
 - Persisted data:
-  - Assistant DB: conversation/session metadata.
+  - Agent Studio DB: conversation/session metadata.
   - LLM DB: provider and tenant model configuration.
 
 No Digital.ai SaaS control-plane dependency is required at runtime when customer-managed identity and model provider are used.
@@ -1005,11 +1010,11 @@ No Digital.ai SaaS control-plane dependency is required at runtime when customer
 
 | Data type | Source -> destination | Persisted | Customer retention owner | Leaves customer network boundary |
 |---|---|---|---|---|
-| OIDC metadata (issuer, JWKS, discovery) | Assistant/LLM service -> IdP | No | Customer IdP team | No (with customer-managed IdP) |
-| User access tokens (JWT) | Release UI -> Assistant -> embedded MCP on Release -> Release API | No (runtime only) | Customer identity/security team | No |
-| Release business data returned by tools | Release API -> embedded MCP -> Assistant -> Release UI | No (unless copied by user elsewhere) | Customer Release admins | No |
-| Prompt/response payloads | Release UI -> Assistant -> LLM service -> provider | No by default in this compose pattern | Customer app/security teams | Depends on provider endpoint placement |
-| Assistant conversation/session metadata | Assistant -> Assistant DB | Yes (`dai_assistant`) | Customer DB owner | No |
+| OIDC metadata (issuer, JWKS, discovery) | Agent Studio/LLM service -> IdP | No | Customer IdP team | No (with customer-managed IdP) |
+| User access tokens (JWT) | Release UI -> Agent Studio -> embedded MCP on Release -> Release API | No (runtime only) | Customer identity/security team | No |
+| Release business data returned by tools | Release API -> embedded MCP -> Agent Studio -> Release UI | No (unless copied by user elsewhere) | Customer Release admins | No |
+| Prompt/response payloads | Release UI -> Agent Studio -> LLM service -> provider | No by default in this compose pattern | Customer app/security teams | Depends on provider endpoint placement |
+| Agent Studio conversation/session metadata | Agent Studio -> Agent Studio DB | Yes (`dai_agent_studio`) | Customer DB owner | No |
 | LLM provider/tenant configuration | LLM dbinit/API -> LLM DB | Yes (`dai_llm`) | Customer DB owner | No |
 
 ### 10.5 Hardened deployment overlay (production)
@@ -1050,7 +1055,7 @@ docker compose -f docker-compose.yaml -f docker-compose.override.yaml up -d
 
 | Service | cpus | mem_limit | 
 |---|---:|---:|---:|
-| release-assistant | 2 | 4 GB |
+| dai-agent-studio | 2 | 4 GB |
 | llm-service-api | 2 | 6 GB | 
 
 For the TEST-side resource limits (release, postgres, keycloak, nginx)
@@ -1061,20 +1066,20 @@ and the test overlay activation, see
 
 Two bridge networks are now defined:
 
-- `ask-release-net` — public zone for ingress-fronted services (assistant, llm-api, release).
-- `ask-release-data` — internal data zone for postgres + DB consumers (assistant, llm-api, release).
+- `dai-agent-studio-net` — public zone for ingress-fronted services (agent-studio, llm-api, release).
+- `dai-agent-studio-data` — internal data zone for postgres + DB consumers (agent-studio, llm-api, release).
 
 The MCP endpoint is embedded in the `release` image; it does not have its own network footprint. Postgres does not have a host port. To access postgres from the host for ad-hoc queries:
 
 ```bash
-docker compose exec postgres psql -U ${POSTGRES_ADMIN_USER:-postgres} -d dai_assistant
+docker compose exec postgres psql -U ${POSTGRES_ADMIN_USER:-postgres} -d dai_agent_studio
 ```
 
 **Ingress / load balancer pattern:**
 
 With hardened overlay, services bind only to loopback. Place a reverse proxy (nginx, Traefik, HAProxy) or a managed LB in front and terminate TLS there. Recommended mapping:
 
-- `:443` -> `127.0.0.1:8090` (Assistant)
+- `:443` -> `127.0.0.1:8090` (Agent Studio)
 - `:443` (separate vhost or path) -> `127.0.0.1:9000` (LLM service API)
 - `:443` (separate vhost or path) -> `127.0.0.1:5516` (Release, with `--profile with-release`)
 
@@ -1086,12 +1091,12 @@ For production, pin images to digests and run a vulnerability scan on every imag
 
 ```yaml
 # Resolve once:
-docker pull xebialabs/dai-release-assistant:26.3.0
-docker inspect --format='{{index .RepoDigests 0}}' xebialabs/dai-release-assistant:26.3.0
-# Example output: xebialabs/dai-release-assistant@sha256:abc123...
+docker pull xebialabsunsupported/dai-release-assistant:27.1.0-alpha.7
+docker inspect --format='{{index .RepoDigests 0}}' xebialabsunsupported/dai-release-assistant:27.1.0-alpha.7
+# Example output: xebialabsunsupported/dai-release-assistant@sha256:abc123...
 
 # Then in .env:
-RELEASE_ASSISTANT_IMAGE=xebialabs/dai-release-assistant@sha256:abc123...
+AGENT_STUDIO_IMAGE=xebialabsunsupported/dai-release-assistant@sha256:abc123...
 ```
 
 For the Postgres base image, prefer a specific minor (e.g. `postgres:18.4-alpine`, set via `POSTGRES_IMAGE`) over the floating `postgres:18-alpine`. Upgrade cadence: review quarterly; bump manually after testing the new minor.
@@ -1108,7 +1113,7 @@ For the Postgres base image, prefer a specific minor (e.g. `postgres:18.4-alpine
 > troubleshooting).
 >
 > When using the local self-signed lab cert, first open
-> `${RELEASE_ASSISTANT_PUBLIC_URL}/actuator/health`
+> `${AGENT_STUDIO_PUBLIC_URL}/actuator/health`
 > in a browser and accept the certificate warning before opening
 > `${RELEASE_PUBLIC_URL}`.
 >
@@ -1142,7 +1147,7 @@ Override any var shown below in `.env`. The default values shown in the tables b
 
 | Variable | Default | Description |
 |---|---|---|
-| `RELEASE_ASSISTANT_IMAGE` | `xebialabs/dai-release-assistant:26.3.0` | Assistant image (CORE) |
+| `AGENT_STUDIO_IMAGE` | `xebialabsunsupported/dai-release-assistant:27.1.0-alpha.7` | Agent Studio image (CORE) |
 | `LLM_SERVICE_API_IMAGE` | `xebialabs/llm-service-api:0.0.1.302` | LLM service API image (CORE, used by `--profile with-llm-service`) |
 | `LLM_SERVICE_DBINIT_IMAGE` | `xebialabs/llm-service-dbinit:0.0.1.302` | LLM dbinit one-shot image (CORE, used by `--profile with-llm-service`) |
 
@@ -1152,7 +1157,7 @@ Override any var shown below in `.env`. The default values shown in the tables b
 
 | Variable | Default | Service | Description |
 |---|---:|---|---|
-| `ASSISTANT_PORT` | `8090` | release-assistant | Host port the Assistant publishes |
+| `AGENT_STUDIO_PORT` | `8090` | dai-agent-studio | Host port the Agent Studio publishes |
 | `LLM_SERVICE_PORT` | `9000` | llm-service-api | Host port the LLM service publishes |
 
 > **Test-stack exposed host ports** (`RELEASE_HTTP_PORT`,
@@ -1167,7 +1172,7 @@ These are consumed by the nginx vhost configs and injected into TLS cert SANs. L
 | Variable | Default | Description |
 |---|---|---|
 | `POSTGRES_HOSTNAME` | `postgres` | Hostname used by every DB URL variable; set to your external Postgres when not using the local one |
-| `ASSISTANT_HOSTNAME` | `release-assistant.example.digital.ai.local` | Public FQDN of the Assistant (used by nginx vhost + TLS cert SAN + Docker network alias) |
+| `AGENT_STUDIO_HOSTNAME` | `dai-agent-studio.example.digital.ai.local` | Public FQDN of the Agent Studio (used by nginx vhost + TLS cert SAN + Docker network alias) |
 
 > **Test-stack public FQDNs** (`RELEASE_HOSTNAME`, `IDP_HOSTNAME`) are
 > documented in
@@ -1179,24 +1184,24 @@ Derived from the hostnames and ports above. Override here when proxying in front
 
 | Variable | Default | Description |
 |---|---|---|
-| `RELEASE_PUBLIC_URL` | `https://${RELEASE_HOSTNAME}:5516` | Digital.ai Release public URL used by the Assistant for CORS allowed origins and by the IdP client setup; also drives the OIDC redirect URIs by default |
-| `RELEASE_ASSISTANT_PUBLIC_URL` | `https://${ASSISTANT_HOSTNAME}:8090` | Public Assistant URL injected into `xl.features.ai.assistant-url` (when the local Release is in use) |
-| `RELEASE_PUBLIC_URL` | `http://release:${RELEASE_HTTP_PORT}` | In-bridge URL the Assistant uses to reach Release. Also the base URL of the embedded MCP endpoint (`${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}`). Different from the public URL when behind nginx |
+| `RELEASE_PUBLIC_URL` | `https://${RELEASE_HOSTNAME}:5516` | Digital.ai Release public URL used by the Agent Studio for CORS allowed origins and by the IdP client setup; also drives the OIDC redirect URIs by default |
+| `AGENT_STUDIO_PUBLIC_URL` | `https://${AGENT_STUDIO_HOSTNAME}:8090` | Public Agent Studio URL injected into `xl.features.ai.assistant-url` (when the local Release is in use) |
+| `RELEASE_PUBLIC_URL` | `http://release:${RELEASE_HTTP_PORT}` | In-bridge URL the Agent Studio uses to reach Release. Also the base URL of the embedded MCP endpoint (`${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}`). Different from the public URL when behind nginx |
 | `RELEASE_MCP_SERVER_ENDPOINT` | `/s/mcp` | Path the embedded MCP server is mounted at on the Release image; the full embedded MCP URL is `${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT}`. Override only if your Release image exposes the MCP endpoint at a different path |
 
 ### Core auth and tenancy (`.env.base`)
 
 | Variable | Default | Description |
 |---|---|---|
-| `OAUTH2_TOKEN_CLIENT_ID` | `replace-me` | OAuth2 client ID used by Assistant for token exchange |
-| `OAUTH2_TOKEN_CLIENT_SECRET` | `replace-me` | OAuth2 client secret used by Assistant |
-| `OIDC_ISSUER_URI` | `https://${IDP_HOSTNAME}/auth/realms/company` | Spring Security issuer-uri used by Assistant for inbound token validation; also consumed by the LLM service and Release (`RELEASE_OIDC_ISSUER`) via their default chains |
+| `OAUTH2_TOKEN_CLIENT_ID` | `replace-me` | OAuth2 client ID used by Agent Studio for token exchange |
+| `OAUTH2_TOKEN_CLIENT_SECRET` | `replace-me` | OAuth2 client secret used by Agent Studio |
+| `OIDC_ISSUER_URI` | `https://${IDP_HOSTNAME}/auth/realms/company` (Keycloak 17+ has no `/auth` prefix, e.g. `/realms/<realm>`) | Spring Security issuer-uri used by Agent Studio for inbound token validation; also consumed by the LLM service and Release (`RELEASE_OIDC_ISSUER`) via their default chains |
 
 > **Derived values** (resolved automatically by `${VAR:-default}` in the per-service compose files; do not configure manually unless your IdP uses a non-Keycloak layout):
 >
-> - `OIDC_JWK_SET_URI` — `${OIDC_ISSUER_URI}/protocol/openid-connect/certs` (consumed by `release-assistant/compose.yaml`)
+> - `OIDC_JWK_SET_URI` — `${OIDC_ISSUER_URI}/protocol/openid-connect/certs` (consumed by `dai-agent-studio/compose.yaml`)
 
-### Compose-internal defaults (set inline in `release-assistant/compose.yaml`)
+### Compose-internal defaults (set inline in `dai-agent-studio/compose.yaml`)
 
 These vars are not declared in `.env.base`; their `${VAR:-default}` fallbacks live in the per-service compose file. Override per deployment in `.env`.
 
@@ -1206,11 +1211,11 @@ These vars are not declared in `.env.base`; their `${VAR:-default}` fallbacks li
 | `AI_LLM_BASE_URL` | `https://api.staging.digital.ai/llm` | LLM endpoint URL (Digital.ai SaaS LLM by default; set to `http://llm-service-api:9000` for the local Docker LLM service) |
 | `AI_LLM_CHAT_MODEL` | `claude-sonnet-4-6` | Model name returned by the LLM endpoint |
 | `AI_LLM_CHAT_MAX_TOKENS` | `4096` | Max tokens per completion |
-| `RELEASE_ASSISTANT_DB_URL_SUFFIX` | `postgresql://${POSTGRES_HOSTNAME}:${POSTGRES_PORT}/dai_assistant` | JDBC host/port/db fragment used by Assistant to build the datasource URL (`DB_URL_SUFFIX` in the Spring datasource) |
-| `RELEASE_ASSISTANT_DB_USERNAME` | `dai_assistant` | Assistant DB username (`DB_USERNAME` in the Spring datasource) |
-| `RELEASE_ASSISTANT_DB_PASSWORD` | `dai_assistant` | Assistant DB password (`DB_PASSWORD` in the Spring datasource) |
+| `AGENT_STUDIO_DB_URL_SUFFIX` | `postgresql://${POSTGRES_HOSTNAME}:${POSTGRES_PORT}/dai_agent_studio` | JDBC host/port/db fragment used by Agent Studio to build the datasource URL (`DB_URL_SUFFIX` in the Spring datasource) |
+| `AGENT_STUDIO_DB_USERNAME` | `dai_agent_studio` | Agent Studio DB username (`DB_USERNAME` in the Spring datasource) |
+| `AGENT_STUDIO_DB_PASSWORD` | `dai_agent_studio` | Agent Studio DB password (`DB_PASSWORD` in the Spring datasource) |
 | `RELEASE_MCP_SERVER_ENDPOINT` | `/s/mcp` | Path of the embedded MCP server on the Release image; consumed by `release-ai-assistant-config.yaml` |
-| `NO_PROXY` | _(empty)_ | NO_PROXY value consumed by the Assistant container (inline empty default like every other container) |
+| `NO_PROXY` | _(empty)_ | NO_PROXY value consumed by the Agent Studio container (inline empty default like every other container) |
 
 ### Compose-internal defaults (set inline in `llm-service/compose.yaml`)
 
@@ -1285,23 +1290,23 @@ procedure.
 This overlay has no env vars of its own. It bind-mounts the operator's
 trust material (`certs/cacerts.jks` and `certs/ca-bundle.pem`) into the
 two CORE services and sets the corresponding trust knob
-(`JAVA_TOOL_OPTIONS` for release-assistant; `SSL_CERT_FILE` for
+(`JAVA_TOOL_OPTIONS` for dai-agent-studio; `SSL_CERT_FILE` for
 llm-service-api). The overlay is opt-in: without it,
 `certs/` does not need to exist and the per-service compose files start
 the services with no internal-CA-specific config.
 
 ### External LLM service endpoint mode (without local LLM service)
 
-When using the core-only mode (`docker compose up -d release-assistant`), configure Assistant to point to your externally managed LLM endpoint using your approved Assistant runtime configuration file/properties for environment.
+When using the core-only mode (`docker compose up -d dai-agent-studio`), configure Agent Studio to point to your externally managed LLM endpoint using your approved Agent Studio runtime configuration file/properties for environment.
 
 - Keep local LLM service containers stopped.
-- Ensure egress from Assistant to the external LLM service endpoint is allowed.
-- Keep `RELEASE_PUBLIC_URL`, `RELEASE_MCP_SERVER_ENDPOINT`, OIDC settings, and Assistant DB settings unchanged.
-- Validate with the core health-check sequence (Assistant) and an end-to-end Ask Release chat test.
+- Ensure egress from Agent Studio to the external LLM service endpoint is allowed.
+- Keep `RELEASE_PUBLIC_URL`, `RELEASE_MCP_SERVER_ENDPOINT`, OIDC settings, and Agent Studio DB settings unchanged.
+- Validate with the core health-check sequence (Agent Studio) and an end-to-end Digital.ai Agent Studio chat test.
 
-### Assistant AI / LLM endpoint (env-driven overrides)
+### Agent Studio AI / LLM endpoint (env-driven overrides)
 
-`release-assistant/config/release-ai-assistant-config.yaml` resolves these env vars via `${VAR:default}` substitution; override in your layered `.env` to retarget the Assistant's LLM backend without editing the config file. All `AI_*` vars are also listed in [Compose-internal defaults (release-assistant)](#compose-internal-defaults-set-inline-in-release-assistantcomposeyaml) with their inline `${VAR:-default}` defaults — the table there documents the per-service container env side.
+`dai-agent-studio/config/release-ai-assistant-config.yaml` resolves these env vars via `${VAR:default}` substitution; override in your layered `.env` to retarget the Agent Studio's LLM backend without editing the config file. All `AI_*` vars are also listed in [Compose-internal defaults (dai-agent-studio)](#compose-internal-defaults-set-inline-in-dai-agent-studiocomposeyaml) with their inline `${VAR:-default}` defaults — the table there documents the per-service container env side.
 
 ## 12) LLM provider config examples
 
@@ -1404,17 +1409,17 @@ For the current validated model matrix, see [SUPPORTED-MODELS.md](SUPPORTED-MODE
 ## 13) Upgrade and operations notes
 
 - Pull new images for all components.
-- Re-run `llm-service-dbinit` for schema migrations before rolling API/Assistant.
-- Restart services in order: LLM API, Assistant.
-- Verify health endpoints and end-to-end Ask Release workflow.
+- Re-run `llm-service-dbinit` for schema migrations before rolling API/Agent Studio.
+- Restart services in order: LLM API, Agent Studio.
+- Verify health endpoints and end-to-end Digital.ai Agent Studio workflow.
 
 Wrapper sequence (raw `docker compose` form):
 
 ```bash
-docker compose pull llm-service-api release-assistant llm-service-dbinit postgres release
+docker compose pull llm-service-api dai-agent-studio llm-service-dbinit postgres release
 docker compose --profile init up llm-service-dbinit
-docker compose restart llm-service-api release-assistant
-curl -fsS "http://localhost:${ASSISTANT_PORT:-8090}/actuator/health/liveness" && echo " - assistant ok"
+docker compose restart llm-service-api dai-agent-studio
+curl -fsS "http://localhost:${AGENT_STUDIO_PORT:-8090}/actuator/health/liveness" && echo " - agent-studio ok"
 curl -fsS "http://localhost:${LLM_SERVICE_PORT:-9000}/llm/utility/ping" && echo " - llm-service ok"
 ```
 
@@ -1425,7 +1430,7 @@ For change windows with strict uptime targets, front components with a load bala
 1. Capture current running versions and back up databases.
 2. Pull target images:
    ```bash
-   docker compose pull llm-service-api release-assistant llm-service-dbinit postgres release
+   docker compose pull llm-service-api dai-agent-studio llm-service-dbinit postgres release
    ```
 3. Stop write traffic (maintenance mode or release window).
 4. Run migrations:
@@ -1435,13 +1440,13 @@ For change windows with strict uptime targets, front components with a load bala
 5. Restart services in controlled order:
    - Default mode (also includes local LLM service):
      ```bash
-     docker compose restart llm-service-api release-assistant
+     docker compose restart llm-service-api dai-agent-studio
      ```
    - Full local mode (also includes optional local Release):
      ```bash
-     docker compose restart llm-service-api release-assistant release
+     docker compose restart llm-service-api dai-agent-studio release
      ```
-6. Run post-upgrade checks (Assistant + LLM service; add Release when local Release is included) and a functional chat test.
+6. Run post-upgrade checks (Agent Studio + LLM service; add Release when local Release is included) and a functional chat test.
 
 ### 13.2 Rollback procedure
 
@@ -1461,9 +1466,9 @@ For change windows with strict uptime targets, front components with a load bala
 
 | Scenario | Recommended approach | Downtime expectation |
 |---|---|---|
-| Patch/bugfix across Assistant + LLM | Coordinated upgrade in one window (`docker compose pull ...` -> `docker compose --profile init up llm-service-dbinit` -> `docker compose restart llm-service-api release-assistant`) | Short maintenance window recommended |
-| Assistant-only update | Allowed only if compatibility matrix confirms same LLM compatibility | None to low (rolling Assistant restart) |
-| Any update with DB schema changes | Run `llm-service-dbinit` first, then API and Assistant | Maintenance window recommended |
+| Patch/bugfix across Agent Studio + LLM | Coordinated upgrade in one window (`docker compose pull ...` -> `docker compose --profile init up llm-service-dbinit` -> `docker compose restart llm-service-api dai-agent-studio`) | Short maintenance window recommended |
+| Agent Studio-only update | Allowed only if compatibility matrix confirms same LLM compatibility | None to low (rolling Agent Studio restart) |
+| Any update with DB schema changes | Run `llm-service-dbinit` first, then API and Agent Studio | Maintenance window recommended |
 | Full local lab stack (`with-release`) | Upgrade Release image with compose stack in same change window | Maintenance window recommended |
 
 ### 13.5 `llm-service-dbinit` safety and rerun behavior
@@ -1479,7 +1484,7 @@ For change windows with strict uptime targets, front components with a load bala
 
 | Service | Endpoint | Healthy expectation |
 |---|---|---|
-| Assistant | `/actuator/health/liveness` | HTTP 200 and liveness `UP` |
+| Agent Studio | `/actuator/health/liveness` | HTTP 200 and liveness `UP` |
 | LLM Service | `/llm/utility/ping` | HTTP 200 |
 | Release (optional local) | `/s/actuator/health/liveness` | HTTP 200 |
 | Embedded MCP on Release | `${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}` | HTTP 200 (a successful `OPTIONS` or streamable-HTTP handshake) |
@@ -1492,14 +1497,14 @@ For change windows with strict uptime targets, front components with a load bala
 ### 14.2 Connectivity verification commands
 
 ```bash
-# Assistant -> Release (and its embedded MCP endpoint)
-docker compose exec release-assistant \
+# Agent Studio -> Release (and its embedded MCP endpoint)
+docker compose exec dai-agent-studio \
   curl -fsS "${RELEASE_PUBLIC_URL}/login"
-docker compose exec release-assistant \
+docker compose exec dai-agent-studio \
   curl -fsS "${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}"
 
-# Assistant -> LLM Service (local LLM mode)
-docker compose exec release-assistant curl -fsS "http://llm-service-api:9000/llm/utility/ping"
+# Agent Studio -> LLM Service (local LLM mode)
+docker compose exec dai-agent-studio curl -fsS "http://llm-service-api:9000/llm/utility/ping"
 ```
 
 For nginx-fronted lab connectivity checks (only with
@@ -1511,7 +1516,7 @@ For nginx-fronted lab connectivity checks (only with
 | Symptom | Likely cause | First checks |
 |---|---|---|
 | LLM service fails to start | Bad DB credentials or invalid provider config | `docker compose logs llm-service-dbinit llm-service-api`, verify `LLM_DB_*` and provider JSON/base64 |
-| Assistant cannot reach Release's embedded MCP endpoint | DNS/port/path mismatch | verify `RELEASE_PUBLIC_URL` host/port; verify `RELEASE_MCP_SERVER_ENDPOINT` (default `/s/mcp`); confirm Release is reachable on the in-bridge alias from inside the Assistant container |
+| Agent Studio cannot reach Release's embedded MCP endpoint | DNS/port/path mismatch | verify `RELEASE_PUBLIC_URL` host/port; verify `RELEASE_MCP_SERVER_ENDPOINT` (default `/s/mcp`); confirm Release is reachable on the in-bridge alias from inside the Agent Studio container |
 | JWT validation errors | Issuer/JWKS/audience mismatch | verify `OIDC_ISSUER_URI` and `OIDC_JWK_SET_URI`; confirm the user's bearer token carries the `dai-svc` scope/audience |
 | LLM provider errors/timeouts | Invalid credentials, blocked egress, model unavailable | check provider credentials in `LLM_SERVICE_DEFAULT_PROVIDER_CONFIG`, proxy and firewall egress |
 | Migration/dbinit failure | DB permissions or connectivity issue | check `llm-service-dbinit` logs and DB grants/hostname |
@@ -1528,23 +1533,23 @@ Debug logging knobs:
 
 ### 14.4 Post-install smoke test
 
-1. Run health checks: the default stack health sequence (Assistant + LLM service) or the core-only sequence (Assistant only) for external-LLM mode.
-2. Confirm Assistant endpoint: `curl -fsS "http://localhost:${ASSISTANT_PORT:-8090}/actuator/health/liveness"`.
+1. Run health checks: the default stack health sequence (Agent Studio + LLM service) or the core-only sequence (Agent Studio only) for external-LLM mode.
+2. Confirm Agent Studio endpoint: `curl -fsS "http://localhost:${AGENT_STUDIO_PORT:-8090}/actuator/health/liveness"`.
 3. In local LLM mode, confirm LLM endpoint: `curl -fsS "http://localhost:${LLM_SERVICE_PORT:-9000}/llm/utility/ping"`.
-4. Confirm the Assistant can reach the embedded MCP endpoint on Release:
-   `curl -fsS "${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}"` from inside the Assistant container.
+4. Confirm the Agent Studio can reach the embedded MCP endpoint on Release:
+   `curl -fsS "${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}"` from inside the Agent Studio container.
 5. When using the lab nginx reverse proxy (`--profile with-nginx`), also confirm the proxy terminates TLS and routes to each active vhost - see [test-lab/README.md §5 verification](test-lab/README.md#5-reverse-proxy--https-ingress-production-grade-nginx) for the per-vhost curls.
-6. Run one end-to-end Ask Release prompt in Release UI and confirm a successful response.
+6. Run one end-to-end Digital.ai Agent Studio prompt in Release UI and confirm a successful response.
 7. Run one RBAC negative test (user without access to a target object) and verify access is denied/scoped by Release permissions.
 
 ### 14.5 Post-upgrade smoke test
 
-1. Run the default stack health sequence (Assistant + LLM service); add Release liveness when local Release is included.
+1. Run the default stack health sequence (Agent Studio + LLM service); add Release liveness when local Release is included.
 2. Verify versioned images running: `docker compose ps` and confirm expected tags.
 3. When using the lab nginx reverse proxy (`--profile with-nginx`), also re-run one curl per active vhost - see [test-lab/README.md §5 verification](test-lab/README.md#5-reverse-proxy--https-ingress-production-grade-nginx).
-4. Repeat the end-to-end Ask Release prompt test in Release UI.
+4. Repeat the end-to-end Digital.ai Agent Studio prompt test in Release UI.
 5. Repeat the RBAC negative test to confirm no permission regression.
-6. Review logs for migration/auth/provider errors: `docker compose logs --since=10m llm-service-api release-assistant` (add `nginx` to the list when the proxy is active).
+6. Review logs for migration/auth/provider errors: `docker compose logs --since=10m llm-service-api dai-agent-studio` (add `nginx` to the list when the proxy is active).
 
 ## 15) Air-gapped deployment notes
 
@@ -1563,8 +1568,8 @@ Use this pattern when outbound internet access is disallowed.
 Record evidence from a clean environment run:
 
 - Environment type/date/host sizing.
-- Image tags used for Assistant/LLM/Release.
-- Commands executed (`docker compose --profile with-llm-service up -d llm-service-api release-assistant`, `docker compose up -d release-assistant`, `docker compose --profile with-release --profile with-llm-service up -d ...`).
+- Image tags used for Agent Studio/LLM/Release.
+- Commands executed (`docker compose --profile with-llm-service up -d llm-service-api dai-agent-studio`, `docker compose up -d dai-agent-studio`, `docker compose --profile with-release --profile with-llm-service up -d ...`).
 - Health endpoint outputs and HTTP statuses.
 - End-to-end chat test evidence in Release UI.
 - Logs reviewed and any anomalies.
@@ -1585,23 +1590,23 @@ Record evidence from a clean environment run:
 ## 19) Notes
 
 - This repository intentionally focuses on Docker Compose deployment mechanics and enterprise deployment documentation.
-- Exact version compatibility between Release Assistant, LLM Service, and Digital.ai Release (which hosts the embedded MCP endpoint) should be maintained as an explicit matrix by release management.
+- Exact version compatibility between Digital.ai Agent Studio, LLM Service, and Digital.ai Release (which hosts the embedded MCP endpoint) should be maintained as an explicit matrix by release management.
 
 ## 20) Version compatibility matrix
 
 The following matrix captures the current tested Docker image set for this repository. The MCP server is embedded inside the Digital.ai Release image.
 
-| Release Assistant | LLM Service API | LLM Service DBInit | Digital.ai Release | Status | Validation date | Owner |
+| Digital.ai Agent Studio | LLM Service API | LLM Service DBInit | Digital.ai Release | Status | Validation date | Owner |
 |---|---|---|---|---|---|---|
-| `xebialabsunsupported/dai-release-assistant:0.3.4` | `xebialabsunsupported/llm-service-api:0.0.1.284` | `xebialabsunsupported/llm-service-dbinit:0.0.1.284` | `xebialabsunsupported/xl-release:26.3.0-beta.811` | Provisional validated set for internal testing | 2026-08-11 | Release Assistant engineering |
-| `xebialabs/dai-release-assistant:26.3.0` | `xebialabs/llm-service-api:0.0.1.284` | `xebialabs/llm-service-dbinit:0.0.1.284` | `xebialabs/xl-release:26.3.0-911.1035-jdk25-slim` | Provisional validated set for internal testing | 2026-09-23 | Release Assistant engineering |
-| `xebialabs/dai-release-assistant:26.3.0` | `xebialabs/llm-service-api:0.0.1.302` | `xebialabs/llm-service-dbinit:0.0.1.302` | `xebialabs/xl-release:26.3.0-911.1035-jdk25-slim` | Upgrade LLM Service version | 2026-10-05 | Release Assistant engineering |
-| `xebialabs/dai-release-assistant:26.3.0` | `xebialabs/llm-service-api:0.0.1.302` | `xebialabs/llm-service-dbinit:0.0.1.302` | `xebialabs/xl-release:26.3.1-1001.924-jdk25-slim` | Upgrade Release version | 2026-10-07 | Release Assistant engineering |
+| `xebialabsunsupported/dai-release-assistant:0.3.4` | `xebialabsunsupported/llm-service-api:0.0.1.284` | `xebialabsunsupported/llm-service-dbinit:0.0.1.284` | `xebialabsunsupported/xl-release:26.3.0-beta.811` | Provisional validated set for internal testing | 2026-08-11 | Digital.ai Agent Studio engineering |
+| `xebialabs/dai-release-assistant:26.3.0` | `xebialabs/llm-service-api:0.0.1.284` | `xebialabs/llm-service-dbinit:0.0.1.284` | `xebialabs/xl-release:26.3.0-911.1035-jdk25-slim` | Provisional validated set for internal testing | 2026-09-23 | Digital.ai Agent Studio engineering |
+| `xebialabs/dai-release-assistant:26.3.0` | `xebialabs/llm-service-api:0.0.1.302` | `xebialabs/llm-service-dbinit:0.0.1.302` | `xebialabs/xl-release:26.3.0-911.1035-jdk25-slim` | Upgrade LLM Service version | 2026-10-05 | Digital.ai Agent Studio engineering |
+| `xebialabs/dai-release-assistant:26.3.0` | `xebialabs/llm-service-api:0.0.1.302` | `xebialabs/llm-service-dbinit:0.0.1.302` | `xebialabs/xl-release:26.3.1-1001.924-jdk25-slim` | Upgrade Release version | 2026-10-07 | Digital.ai Agent Studio engineering |
 
 Compatibility guidance:
 
 - Upgrade components as a coordinated set unless a specific cross-version combination is explicitly validated.
-- The MCP endpoint ships inside the Digital.ai Release image; bumping Release is the only way to bump the MCP endpoint. The Assistant and the MCP endpoint must be compatible per the Release release notes.
+- The MCP endpoint ships inside the Digital.ai Release image; bumping Release is the only way to bump the MCP endpoint. The Agent Studio and the MCP endpoint must be compatible per the Release release notes.
 - Keep this matrix updated whenever any component image tag changes.
 
 ## 21) Minimum supported versions
@@ -1624,7 +1629,7 @@ Compatibility guidance:
 - Confirm compatibility matrix entries for target production versions.
 - Validate TLS certificates, trust bundles, and firewall allowlists for all flows in section 3.
 - Store all secrets in an approved secret manager and rotate initial bootstrap credentials.
-- Perform backup/restore validation for Assistant DB and LLM DB before cutover.
+- Perform backup/restore validation for Agent Studio DB and LLM DB before cutover.
 - Execute post-install smoke test (section 14.4) and record evidence from section 16.
 
 ## 24) Backup and restore
@@ -1638,14 +1643,14 @@ databases and the operator-managed configuration. There is no
 
 | Item | Where it lives | Backup method |
 |---|---|---|
-| Assistant DB (`dai_assistant`) | Customer-managed Postgres (see §8.1) | Provider PITR (RDS, Aurora, Azure DB, etc.) |
+| Agent Studio DB (`dai_agent_studio`) | Customer-managed Postgres (see §8.1) | Provider PITR (RDS, Aurora, Azure DB, etc.) |
 | LLM DB (`dai_llm`) | Customer-managed Postgres (see §8.1) | Provider PITR (RDS, Aurora, Azure DB, etc.) |
 | `.env` (operator secrets) | Operator secret manager | Snapshot on every change |
-| `release-assistant/config/release-ai-assistant-config.yaml` | Git or secret manager | Git history or on-change snapshot |
+| `dai-agent-studio/config/release-ai-assistant-config.yaml` | Git or secret manager | Git history or on-change snapshot |
 | `certs/cacerts.jks` + `certs/ca-bundle.pem` | Git or secret manager | Re-derivable from `install-internal-ca.sh` (see §28) |
 
 The CORE stack does not bind-mount any data directories to the host in
-production. `release-assistant/logs/` is the only bind-mounted log
+production. `dai-agent-studio/logs/` is the only bind-mounted log
 directory (gitignored; in-app logback appenders write
 `logs/application.log` and `logs/audit.log` there). Its content is
 non-essential and is not part of the backup set. Container-stdout
@@ -1669,16 +1674,16 @@ rotation uses the docker `json-file` driver; see §25.
     archiving via `archive_mode = on` + `archive_command`. See
     PostgreSQL documentation §26.3 for the canonical recipe.
 
-- For the assistant DB, also export a logical backup weekly for
+- For the agent-studio DB, also export a logical backup weekly for
   portability:
-  `pg_dump -h <host> -U dai_assistant -d dai_assistant -Fc -f dai_assistant-$(date +%F).dump`.
+  `pg_dump -h <host> -U dai_agent_studio -d dai_agent_studio -Fc -f dai_agent_studio-$(date +%F).dump`.
 
 - For the LLM DB, the `llm-service-dbinit` image is idempotent and can
   rerun from a clean schema. A weekly `pg_dump` is still recommended.
 
 **For `.env` and configuration files**:
 
-- Commit `release-assistant/config/release-ai-assistant-config.yaml`
+- Commit `dai-agent-studio/config/release-ai-assistant-config.yaml`
   changes to git.
 - Store `.env` in the operator's secret manager. Do not commit `.env`.
 - Snapshot on every change; secrets rotation events must trigger a
@@ -1693,15 +1698,15 @@ rotation uses the docker `json-file` driver; see §25.
 
 ### 24.4 Restore procedure
 
-1. **Restore the Assistant DB**:
+1. **Restore the Agent Studio DB**:
    - Trigger the provider's PITR restore to a target time within the
      retention window. Most providers can restore to a new instance
      in-place; check the provider's runbook.
-   - Verify row count: `psql -h <host> -U dai_assistant -d dai_assistant
+   - Verify row count: `psql -h <host> -U dai_agent_studio -d dai_agent_studio
      -c "SELECT count(*) FROM chat_session;"` (table name may vary by
      schema version).
-   - Restart the Assistant: `docker compose -f docker-compose.yaml
-     restart release-assistant`. The Spring datasource will reconnect.
+   - Restart the Agent Studio: `docker compose -f docker-compose.yaml
+     restart dai-agent-studio`. The Spring datasource will reconnect.
 
 2. **Restore the LLM DB**:
    - Trigger the provider's PITR restore.
@@ -1715,7 +1720,7 @@ rotation uses the docker `json-file` driver; see §25.
 
 3. **Restore config and CA**:
    - Redeploy `.env` from the secret manager.
-   - Redeploy `release-assistant/config/release-ai-assistant-config.yaml`
+   - Redeploy `dai-agent-studio/config/release-ai-assistant-config.yaml`
      from git.
    - If the corporate CA rotated, rerun `install-internal-ca.sh` and
      restart the CORE services (see §28).
@@ -1728,7 +1733,7 @@ rotation uses the docker `json-file` driver; see §25.
 The CORE services expose observability through the OpenTelemetry (OTel)
 protocol and through container-level logs. Enable OTel export on each
 service and point it at the operator's collector, then wire the log
-stream into a log aggregator. The Assistant also exposes Spring Boot
+stream into a log aggregator. The Agent Studio also exposes Spring Boot
 Actuator endpoints on port 8090 (see §9).
 
 This section is the operator-facing reference for: which OTel knobs
@@ -1739,8 +1744,8 @@ exist (§25.1), how container and app-internal logs are rotated
 
 | Service | Knob | Default | Notes |
 |---|---|---|---|
-| release-assistant | (Spring Boot Actuator) | `/actuator/prometheus` enabled | Micrometer → Prometheus |
-| release-assistant | `MANAGEMENT_OTEL_TRACES_EXPORTER` | (Spring default) | Set to `otlp` to export traces |
+| dai-agent-studio | (Spring Boot Actuator) | `/actuator/prometheus` enabled | Micrometer → Prometheus |
+| dai-agent-studio | `MANAGEMENT_OTEL_TRACES_EXPORTER` | (Spring default) | Set to `otlp` to export traces |
 | llm-service-api | `LLM_OTEL_ENABLED` | `false` | Set `true` to enable OTel SDK |
 | llm-service-api | `OPEN_TELEMETRY_ENABLED` | (alias for above) | |
 | llm-service-api | `LLM_OTEL_TRACES_EXPORTER` | `otlp` | |
@@ -1753,11 +1758,11 @@ exist (§25.1), how container and app-internal logs are rotated
 
 The CORE service logs are routed through the docker `json-file` driver
 with rotation (`max-size: 10m`, `max-file: 5`) for container stdout/stderr
-(`docker compose logs -f`). Override with `ASSISTANT_LOG_MAX_SIZE` /
-`ASSISTANT_LOG_MAX_FILE` in `.env`. The Spring Boot logback appenders
-in the Assistant image also write app-internal log files to
+(`docker compose logs -f`). Override with `AGENT_STUDIO_LOG_MAX_SIZE` /
+`AGENT_STUDIO_LOG_MAX_FILE` in `.env`. The Spring Boot logback appenders
+in the Agent Studio image also write app-internal log files to
 `logs/application.log` and `logs/audit.log` inside the container; the
-`release-assistant/logs` directory is bind-mounted to `/app/logs` so
+`dai-agent-studio/logs` directory is bind-mounted to `/app/logs` so
 those files are visible on the host (gitignored).
 
 ## 26) Disaster recovery
@@ -1769,9 +1774,9 @@ the backup procedures in §24, and the recovery runbook for each.
 
 | Scenario | Impact | Recovery steps |
 |---|---|---|
-| **DB loss (assistant)** | Total outage: Assistant cannot start | §24.4 step 1 |
+| **DB loss (agent-studio)** | Total outage: Agent Studio cannot start | §24.4 step 1 |
 | **DB loss (LLM service)** | Total outage: LLM service cannot start | §24.4 step 2 |
-| **Schema corruption (assistant or LLM)** | Logical data loss | Provider PITR to a known-good timestamp |
+| **Schema corruption (agent-studio or LLM)** | Logical data loss | Provider PITR to a known-good timestamp |
 | **Host loss** | Total outage: all containers gone | Redeploy compose stack on new host from `.env` + `certs/`; provider PITR is unaffected |
 | **Region loss (cloud-managed Postgres)** | Total outage | Provider's cross-region restore (RDS cross-region snapshot copy, Azure DB geo-restore) |
 | **Accidental `docker compose down -v`** | Volume data wiped (only affects `with-postgres` profile, not production) | N/A for production CORE stack; production uses external Postgres |
@@ -1785,10 +1790,10 @@ The complete recovery sequence for a total outage is:
 
 1. **Confirm scope**: which service is down? Run `docker compose -f
    docker-compose.yaml ps` (or your production equivalent). Check the
-   `actuator/health/liveness` endpoint for the Assistant.
+   `actuator/health/liveness` endpoint for the Agent Studio.
 2. **Restore databases** if needed (§24.4 steps 1-2).
 3. **Redeploy config** if needed (`/etc/secrets/.env` and
-   `release-assistant/config/release-ai-assistant-config.yaml`).
+   `dai-agent-studio/config/release-ai-assistant-config.yaml`).
 4. **Recreate certs** if needed (`install-internal-ca.sh`, §28.3).
 5. **Bring services up** in dependency order:
    - Postgres (external, already running)
@@ -1796,8 +1801,8 @@ The complete recovery sequence for a total outage is:
      missing or older than the current image expects)
    - `llm-service-api` (depends on dbinit completing)
    - `release` (with `--profile with-release`; hosts the embedded
-     MCP endpoint the Assistant reaches)
-   - `release-assistant` (depends on reachable Release + IdP)
+     MCP endpoint the Agent Studio reaches)
+   - `dai-agent-studio` (depends on reachable Release + IdP)
 6. **Verify** with the post-install smoke test (§14.4) and the
    end-to-end chat round-trip (§14.5).
 7. **Record evidence** per §16.
@@ -1824,7 +1829,7 @@ For single-host deployments that tolerate brief restarts:
 If any endpoint the CORE services talk to (enterprise IdP, customer
 Release, customer-managed Postgres, internal LLM gateway) is signed by
 a private CA, install the CA into the CORE services' trust surfaces.
-This procedure covers all three CORE services uniformly (release-assistant
+This procedure covers all three CORE services uniformly (dai-agent-studio
 + llm-service-api; the embedded MCP endpoint lives inside the Digital.ai
 Release image and inherits Release's own trust posture, which is
 covered by the test-stack overlay for the in-stack `release`).
@@ -1843,17 +1848,17 @@ Java and Python each carry their own default trust store. JDK 17's
 the same. Neither covers a private corporate CA. The CORE services
 must trust the operator's CA chain to validate:
 
-- The enterprise IdP's TLS certificate (Assistant, LLM service
+- The enterprise IdP's TLS certificate (Agent Studio, LLM service
   validate the OIDC issuer / JWKS endpoint).
-- The customer-managed Postgres's TLS certificate (Assistant, LLM
+- The customer-managed Postgres's TLS certificate (Agent Studio, LLM
   service connect to the DB).
-- The internal LLM gateway's TLS certificate (Assistant, LLM service
+- The internal LLM gateway's TLS certificate (Agent Studio, LLM service
   call the LLM provider).
 
-The embedded MCP endpoint is reached by the Assistant at
+The embedded MCP endpoint is reached by the Agent Studio at
 `${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}`. When
-the Assistant reaches a customer-managed Release over HTTPS signed by
-a private CA, the trust knob is the Assistant's own JDK `cacerts`
+the Agent Studio reaches a customer-managed Release over HTTPS signed by
+a private CA, the trust knob is the Agent Studio's own JDK `cacerts`
 (the in-stack `release` image inherits the same trust posture via
 the test-stack overlay for the local `release` service; see §28.2).
 
@@ -1861,11 +1866,11 @@ the test-stack overlay for the local `release` service; see §28.2).
 
 | Service | Image base | Trust knob | File mounted |
 |---|---|---|---|
-| release-assistant | Spring Boot on JDK 17 | `JAVA_TOOL_OPTIONS=-Djavax.net.ssl.trustStore=/app/truststore/cacerts.jks -Djavax.net.ssl.trustStorePassword=changeit` | `/app/truststore/cacerts.jks` ← `certs/cacerts.jks` |
+| dai-agent-studio | Spring Boot on JDK 17 | `JAVA_TOOL_OPTIONS=-Djavax.net.ssl.trustStore=/app/truststore/cacerts.jks -Djavax.net.ssl.trustStorePassword=changeit` | `/app/truststore/cacerts.jks` ← `certs/cacerts.jks` |
 | llm-service-api | Python 3.12 | `SSL_CERT_FILE=/app/certs/ca-bundle.pem` | `/app/certs/ca-bundle.pem` ← `certs/ca-bundle.pem` |
 | release (test profile only) | Spring Boot on JDK 17 | `JAVA_TOOL_OPTIONS=-Djavax.net.ssl.trustStore=/opt/xebialabs/xl-release-server/truststore/cacerts.jks -Djavax.net.ssl.trustStorePassword=changeit` | `/opt/xebialabs/xl-release-server/truststore/cacerts.jks` ← `certs/cacerts.jks` |
 
-The release-assistant and llm-service-api bind-mounts and env vars are
+The dai-agent-studio and llm-service-api bind-mounts and env vars are
 defined in `docker-compose.with-internal-ca.yaml` (the overlay). They
 are NOT in the per-service compose files, so a `docker compose up`
 without the overlay starts the CORE services without internal-CA
@@ -1957,17 +1962,17 @@ After the script completes, verify the JKS and PEM are usable:
 
 ```bash
 # 1) JKS loads cleanly and contains the corporate CA alias
-keytool -list -keystore certs/cacerts.jks -storepass changeit | grep ask-release-internal-ca
+keytool -list -keystore certs/cacerts.jks -storepass changeit | grep dai-agent-studio-internal-ca
 
 # 2) PEM is a valid bundle
 openssl crl2pkcs7 -nocrl -certfile certs/ca-bundle.pem | openssl pkcs7 -print_certs -noout
 
 # 3) End-to-end check: each CORE service can reach the IdP / DB
 docker compose -f docker-compose.yaml -f docker-compose.with-internal-ca.yaml \
-  exec release-assistant \
+  exec dai-agent-studio \
     curl -fS https://${IDP_HOSTNAME}/realms/${KEYCLOAK_REALM}/.well-known/openid-configuration
 docker compose -f docker-compose.yaml -f docker-compose.with-internal-ca.yaml \
-  exec release-assistant \
+  exec dai-agent-studio \
     curl -fS "${RELEASE_PUBLIC_URL}${RELEASE_MCP_SERVER_ENDPOINT:-/s/mcp}"
 docker compose -f docker-compose.yaml -f docker-compose.with-internal-ca.yaml \
   exec llm-service-api \

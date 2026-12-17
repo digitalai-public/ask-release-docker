@@ -1,5 +1,5 @@
 # ----------------------------------------------------------------------------
-# Internal-CA trust overlay for the Ask Release Docker stack.
+# Internal-CA trust overlay for the Digital.ai Agent Studio Docker stack.
 #
 # By default the two CORE services use system trust stores. When a
 # deployment needs internal corporate CA trust (for IdP / Release / LLM
@@ -20,7 +20,7 @@
 # ----------------------------------------------------------------------------
 
 services:
-  release-assistant:
+  dai-agent-studio:
     environment:
       JAVA_TOOL_OPTIONS: >-
           -Djavax.net.ssl.trustStore=/app/truststore/cacerts.jks
